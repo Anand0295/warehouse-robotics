@@ -82,6 +82,8 @@ check "Safety L0-L4 mapping, hazard log, and fail-closed stubs" \
   python tools/check_safety_track.py --validate-only
 check "Field-ops templates, regression catalog, and schemas" \
   python tools/check_field_ops.py --validate-only
+check "Release hygiene and v1.0 evidence gate definitions" \
+  python tools/check_release_readiness.py --validate-only
 check "Multi-site configuration schema and isolation" \
   python tools/gen_multi_site.py config/sites/multi-site-demo.yaml --validate-only
 check "Fleet-scale, contention, charging, and degraded checks (E1 sim)" \
@@ -100,6 +102,8 @@ check "Launch/params generation smoke test" \
   python tools/gen_launch.py config/robots/ref-amr-diff-v1.yaml --out-dir "$out/gen"
 check "Differential kinematics simulation test" \
   python tools/simulate_kinematics.py config/robots/ref-amr-diff-v1.yaml
+check "Differential kinematics simulation test (Config C heavy deck)" \
+  python tools/simulate_kinematics.py config/robots/ref-amr-diff-v3-heavy-deck.yaml
 check "Validation pipeline end-to-end (synthetic E1 logs)" validation_pipeline
 check "Offline unit tests + coverage gate" unit_tests_with_coverage
 check "Package wheel build verification" \
