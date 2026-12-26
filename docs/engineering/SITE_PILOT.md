@@ -1,6 +1,7 @@
 # E4 site pilot — protocol and evidence gate
 
-> **Status:** Protocol defined, tooling implemented, pilot **not executed**. Blocked on the
+> **Status:** Protocol defined, tooling implemented (readiness gate validates the E3 report
+> and envelope; evaluation enforces the E3 envelope), pilot **not executed**. Blocked on the
 > physical vehicle (Phase 5 hardware issues #18–#20), site access, and the ISO 3691-4
 > safety-case workstream output. No site evidence exists in this repository.
 > **Basis:** [VALIDATION_STRATEGY.md](VALIDATION_STRATEGY.md) sections 3–4 (E4 = matched mission
@@ -29,7 +30,7 @@ E4 is **not** any of the following, and this protocol never claims them:
 | ID | Prerequisite | Evidence expected |
 |---|---|---|
 | SP-1 | Phase 5 vehicle acceptance met: HIL loop stable, E2 component data collected, safety state consumed on the real channel | Phase 5 closure record; issues #18–#20 closed with bench evidence |
-| SP-2 | Physical E3 vehicle validation completed for the variant used at site | `tools/eval_run.py` output labelled E3 with ground-truth method recorded (VS-2) |
+| SP-2 | Physical E3 vehicle validation completed for the variant used at site | `tools/e3_campaign.py` report validated by `tools/e3_report.py`, labelled E3 with status `pass`, at least 5 repeats per condition, measured thresholds and a passing fault-injection check; ground-truth method recorded (VS-2) |
 | SP-3 | Written site agreement: area, hours, task mix, supervision, exclusion zones, emergency stop ownership | Signed site document |
 | SP-4 | ISO 3691-4 safety-case workstream sign-off for the pilot's operating domain; any deployment claim requires that workstream's output | Safety-case reference passed to the tool as `--safety-case` |
 | SP-5 | Site survey: geometry deviation against the authored world, floor types and slopes, people/vehicle traffic observation | Survey record feeds F17/F18 and the simulation replay |
@@ -50,6 +51,9 @@ produce data that cannot be used for a deployment claim.
 | `deadlocks` | optional | Deadlock events observed during the mission |
 | `robot` | optional | Robot identifier; combined with `task_id` to form the pairing key |
 | `run` | optional | 0-based repeat index for the same task/robot (default 0) |
+| `floor` | optional | Floor label the mission ran on; checked against the E3 envelope |
+| `payload_kg` | optional | Payload carried during the mission (kg); checked against the E3 envelope |
+| `speed_mps` | optional | Speed limit/commanded cruise of the mission (m/s); checked against the E3 envelope |
 
 A record is identified by `(task_id, robot, run)`, so repeats of a mission are runs `0..N-1`
 rather than duplicate keys; identical records for the same run are still refused. Comparison
@@ -87,12 +91,14 @@ slot.
 
 SP-G1 is executable. `tools/site_pilot_readiness.py` takes a readiness record ([schema](../../schemas/site-pilot-conditions.schema.json);
 start from [`config/e4/site-pilot-template.yaml`](../../config/e4/site-pilot-template.yaml)) and checks that
-SP-1..SP-6 each carry a reference, that the E3 report for this variant is an `e3_campaign` report
-labelled E3 with status `pass`, and that the site's floors, maximum payload and maximum speed sit
-inside the domain that report records. It exits 2 while any prerequisite is missing or still a
-placeholder, so a pilot cannot be started on an incomplete or out-of-domain evidence package. It
-checks that the SP-4 reference exists — it cannot verify the safety case, and the readiness record it
-writes says so.
+SP-1..SP-6 each carry a reference, that the E3 report for this variant validates against
+`schemas/e3-report.schema.json` and `tools/e3_report.py` (it is an `e3_campaign` report labelled E3
+with complete ground-truth and acceptance evidence), that its status is `pass`, and that the site's
+floors, maximum payload and maximum speed sit inside the domain that report records. It exits 2
+while any prerequisite is missing or still a placeholder, when the report or its evidence is invalid,
+or when the site is outside the E3-validated envelope, so a pilot cannot be started on an incomplete
+or out-of-domain evidence package. It checks that the SP-4 reference exists — it cannot verify the
+safety case, and the readiness record it writes says so.
 
 ## 6. KPIs and evaluation
 
@@ -113,13 +119,17 @@ Usage once a pilot has produced logs:
 ```
 python tools/site_pilot_eval.py site_missions.jsonl --sim sim_missions.jsonl \
     --evidence E4 --safety-case <iso-3691-4-case-ref> \
+    --e3-report generated/e3_campaign.json \
     --out generated/site_pilot_report.json
 ```
 
 The tool exits 2 and prints the blocking reasons when the evidence gate fails: wrong evidence
-level, missing safety-case reference, an empty log, a mislabelled record, or duplicate mission
-keys. Exit 0 means the report is a valid E4 claim for the logged domain; the `verdict` field
-reports what the numbers say.
+level, missing safety-case reference, an empty log, a mislabelled record, duplicate mission
+keys, a missing/invalid/non-passing E3 report when site records carry `floor`, `payload_kg` or
+`speed_mps`, or any site mission outside the E3-validated floor/payload/speed envelope. The
+`envelope` block of the report records what was checked and every violation; out-of-envelope
+missions block the claim and no KPI verdict is produced. Exit 0 means the report is a valid E4
+claim for the logged domain; the `verdict` field reports what the numbers say.
 
 The verdict uses both the marginal KPI intervals and the paired per-task differences
 (`verdict_reasons` names the failing ones):

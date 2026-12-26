@@ -25,15 +25,68 @@ TEMPLATE = ROOT / "config" / "e4" / "site-pilot-template.yaml"
 
 def _e3_report(status: str = "pass", tool: str = "e3_campaign",
                evidence: str = "E3") -> dict:
+    conditions = []
+    for floor in ("concrete", "epoxy"):
+        for payload in (0.0, 25.0, 50.0):
+            for speed in (0.3, 0.6):
+                cid = f"{floor}-{int(payload)}kg-{speed}".replace(".", "p")
+                passing = status == "pass"
+                conditions.append({
+                    "id": cid,
+                    "floor": floor,
+                    "payload_kg": payload,
+                    "speed_mps": speed,
+                    "manoeuvre": "straight_10m",
+                    "runs": 5,
+                    "metrics": {"position_rmse_m": {
+                        "n": 5, "mean": 0.01, "stdev": 0.001,
+                        "upper95": 0.012, "lower95": 0.008,
+                    }},
+                    "thresholds": [{
+                        "id": "T-F4-01",
+                        "field": "position_rmse_m",
+                        "status": "MEASURED" if passing else "PROPOSED",
+                        "value": 0.05,
+                        "comparator": "<=",
+                        "tested": 0.012,
+                        "verdict": "pass" if passing else "unmeasured",
+                    }],
+                })
     return {
+        "schema_version": "1.0.0",
         "tool": tool,
         "evidence": evidence,
         "status": status,
+        "campaign_id": "pilot-unit-test-campaign",
+        "robot": "valtoryn-ref-amr",
+        "variant": "diff-v1",
+        "ground_truth": {
+            "method": "motion_capture",
+            "reference": "mocap-rig-A calibration 2026-12",
+            "uncertainty_m": 0.01,
+            "clock_sync": "PTP",
+        },
+        "conditions": conditions,
         "domain": {
             "floors": ["concrete", "epoxy"],
             "payloads_kg": [0.0, 25.0, 50.0],
             "speeds_mps": [0.3, 0.6],
+            "manoeuvres": ["straight_10m"],
         },
+        "acceptance_criteria": {
+            "rows_applied": len(conditions) if status == "pass" else 0,
+            "rows_unmeasured": 0 if status == "pass" else len(conditions),
+            "rows_breached": 0,
+            "all_measured": status == "pass",
+            "all_pass": status == "pass",
+        },
+        "fault_injection": [{
+            "id": "FI-01",
+            "fault": "CAN cable disconnect during motion",
+            "expected_reaction": "drive stop within recorded time",
+            "result": "pass" if status == "pass" else "not_run",
+        }],
+        "blockers": [] if status == "pass" else ["campaign incomplete"],
     }
 
 
@@ -175,6 +228,40 @@ class ReadinessTest(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertEqual(_checks(report, "DOM-2")["status"], "blocked")
             self.assertEqual(_checks(report, "DOM-3")["status"], "blocked")
+
+    def test_invalid_e3_report_blocks_the_pilot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            e3 = _e3_report()
+            del e3["ground_truth"]
+            report, code, _ = spr.evaluate(_record(Path(tmp), e3=e3))
+            self.assertEqual(code, 2)
+            self.assertEqual(_checks(report, "SP-2b")["status"], "blocked")
+            self.assertIn("ground_truth", _checks(report, "SP-2b")["detail"])
+
+    def test_tampered_e3_domain_blocks_the_pilot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            e3 = _e3_report()
+            e3["domain"]["floors"].append("expansion_joint")
+            report, code, _ = spr.evaluate(_record(Path(tmp), e3=e3))
+            self.assertEqual(code, 2)
+            self.assertEqual(_checks(report, "SP-2b")["status"], "blocked")
+
+    def test_pass_report_with_unmeasured_threshold_blocks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            e3 = _e3_report()
+            e3["conditions"][0]["thresholds"][0]["status"] = "PROPOSED"
+            e3["conditions"][0]["thresholds"][0]["verdict"] = "unmeasured"
+            report, code, _ = spr.evaluate(_record(Path(tmp), e3=e3))
+            self.assertEqual(code, 2)
+            self.assertEqual(_checks(report, "SP-2b")["status"], "blocked")
+
+    def test_pass_report_without_fault_injection_blocks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            e3 = _e3_report()
+            e3["fault_injection"] = []
+            report, code, _ = spr.evaluate(_record(Path(tmp), e3=e3))
+            self.assertEqual(code, 2)
+            self.assertEqual(_checks(report, "SP-2b")["status"], "blocked")
 
     def test_report_is_deterministic_and_strict_json(self):
         with tempfile.TemporaryDirectory() as tmp:

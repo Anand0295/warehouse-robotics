@@ -6,6 +6,15 @@ This file starts on 22 December 2026. Earlier changes, and internal work such as
 
 ## Unreleased
 
+### Added: E3 validation enablement and E4 gate
+
+- **E3 report schema and validator:** `tools/e3_report.py` checks a campaign report against `schemas/e3-report.schema.json` and the evidence rules: a `pass` report needs non-placeholder ground truth, at least five repeats per condition, `MEASURED` passing thresholds, matching domain and a passing fault-injection check. Invalid or incomplete reports are refused with exit 1. `tools/e3_campaign.py` now records `schema_version`, `acceptance_criteria` and `fault_injection` in its report, and campaign manifests accept an optional `fault_injection` list. Start from `config/e3/report-template.json` (deliberately rejected until filled in).
+- **Readiness gate checks the E3 report:** `tools/site_pilot_readiness.py` validates the E3 report with the new validator (exit 2 on invalid evidence) and still blocks unless the report is a `pass` and the site floor, payload and speed are inside the E3 domain.
+- **Site-pilot envelope check:** `tools/site_pilot_eval.py` accepts `--e3-report`. When a site mission records `floor`, `payload_kg` or `speed_mps`, the tool blocks the claim unless the E3 report is valid and passing and every mission is inside the E3-validated envelope. Without an E3 report such records fail closed.
+- **Documents:** the [E3 campaign plan](docs/engineering/E3_CAMPAIGN_PLAN.md) and the supervised [drive/CAN bench bring-up runbook](docs/engineering/DRIVE_BENCH_BRINGUP_RUNBOOK.md). The runbook states that virtual-bus evidence is E1 only and lists the E-stop, STO and protective-scanner prerequisites, which are not implemented in this repository.
+
+No physical hardware has been validated by these changes; the E3 and E4 evidence gates remain blocked until measured data exists.
+
 ### Changed: check these if you use the API, the gateway or the tools
 
 - **VDA 5050 orders:** an order that is not fully released is refused. Before, the robot was driven past the released part. An order update is refused, and so is an `orderId` that another robot already uses. A repeated message is ignored. ([#280](https://github.com/valtoryn/warehouse-robotics/pull/280))

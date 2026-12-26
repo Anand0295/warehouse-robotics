@@ -125,6 +125,27 @@ def _semantic_errors(manifest: dict) -> list[str]:
 
     if not manifest.get("ground_truth", {}).get("reference"):
         errors.append("ground_truth.reference is required (VS-2)")
+
+    fault_injection = manifest.get("fault_injection", [])
+    if not isinstance(fault_injection, list):
+        errors.append("fault_injection must be a list")
+    else:
+        seen_faults: set[str] = set()
+        for i, entry in enumerate(fault_injection):
+            if not isinstance(entry, dict):
+                errors.append(f"fault_injection[{i}] is not a mapping")
+                continue
+            fid = str(entry.get("id") or "")
+            if not fid:
+                errors.append(f"fault_injection[{i}] has no id")
+            elif fid in seen_faults:
+                errors.append(f"fault_injection: duplicate id {fid!r}")
+            seen_faults.add(fid)
+            for field in ("fault", "expected_reaction"):
+                if not str(entry.get(field) or "").strip():
+                    errors.append(f"fault_injection[{i}] has no {field}")
+            if entry.get("result") not in ("pass", "fail", "not_run"):
+                errors.append(f"fault_injection[{i}]: result must be pass, fail or not_run")
     return errors
 
 
@@ -273,6 +294,7 @@ def evaluate(
     """Run the campaign procedure. Returns (report, exit_code, printed lines)."""
     lines: list[str] = []
     report: dict = {
+        "schema_version": "1.0.0",
         "tool": "e3_campaign",
         "campaign_id": manifest.get("campaign_id"),
         "robot": manifest.get("robot"),
@@ -352,6 +374,7 @@ def evaluate(
                 limit = float(row["value"])
                 bound = stats["upper95"] if row.get("comparator") == "<=" else stats["lower95"]
                 if bound is None:
+                    unmeasured += 1
                     entry["thresholds"].append(
                         {"id": row.get("id"), "field": field, "verdict": "insufficient_repeats"}
                     )
@@ -377,6 +400,20 @@ def evaluate(
         "speeds_mps": sorted({c["speed_mps"] for c in manifest.get("conditions", [])}),
         "manoeuvres": sorted({c["manoeuvre"] for c in manifest.get("conditions", [])}),
     }
+    applied = sum(
+        1
+        for entry in report["conditions"]
+        for row in entry["thresholds"]
+        if row.get("verdict") in ("pass", "breach")
+    )
+    report["acceptance_criteria"] = {
+        "rows_applied": applied,
+        "rows_unmeasured": unmeasured,
+        "rows_breached": breaches,
+        "all_measured": unmeasured == 0,
+        "all_pass": unmeasured == 0 and breaches == 0 and applied > 0,
+    }
+    report["fault_injection"] = manifest.get("fault_injection", [])
     report["blockers"] = blockers
 
     if blockers:
@@ -397,6 +434,14 @@ def evaluate(
     if not any(entry["thresholds"] for entry in report["conditions"]):
         report["status"] = "no_threshold_match"
         lines.append("no registry metric matched the campaign metrics; nothing was scored")
+        return report, 2, lines
+    faults = [f for f in report["fault_injection"] if isinstance(f, dict)]
+    if not faults or any(f.get("result") != "pass" for f in faults):
+        report["status"] = "incomplete"
+        lines.append(
+            "fault-injection evidence is missing or not all pass: a pass needs every "
+            "recorded fault-injection check to pass (VALIDATION_STRATEGY section 2.6)"
+        )
         return report, 2, lines
     report["status"] = "pass"
     return report, 0, lines

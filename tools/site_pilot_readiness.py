@@ -32,10 +32,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
 import yaml
+
+from valtoryn_tooling import e3_report  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = ROOT / "schemas" / "site-pilot-conditions.schema.json"
@@ -95,6 +98,31 @@ def validate_record(record: dict) -> list[str]:
 def _is_placeholder(value) -> bool:
     text = str(value or "").strip()
     return not text or text.startswith("<") or "TEMPLATE" in text
+
+
+def _string_set(value) -> set[str]:
+    if not isinstance(value, list):
+        return set()
+    return {str(v) for v in value}
+
+
+def _finite_numbers(value) -> list[float] | None:
+    if not isinstance(value, list):
+        return None
+    out: list[float] = []
+    for item in value:
+        if isinstance(item, bool) or not isinstance(item, (int, float)):
+            return None
+        if not math.isfinite(item):
+            return None
+        out.append(float(item))
+    return out
+
+
+def _finite_number(value) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if math.isfinite(value) else None
 
 
 def _load_e3_report(path: Path) -> tuple[dict | None, str | None]:
@@ -161,40 +189,56 @@ def evaluate(record: dict) -> tuple[dict, int, list[str]]:
             "not an incomplete or unmeasured campaign",
         )
 
+        report_errors = e3_report.validate_report(e3)
+        detail = "E3 report passes schema and evidence checks"
+        if report_errors:
+            detail = "E3 report is invalid: " + "; ".join(report_errors[:3])
+            if len(report_errors) > 3:
+                detail += f" (+{len(report_errors) - 3} more)"
+        add("SP-2b", not report_errors, detail)
+
         e3_domain = e3.get("domain") if isinstance(e3.get("domain"), dict) else {}
         site_domain = record.get("domain") or {}
-        e3_floors = {str(f) for f in (e3_domain.get("floors") or [])}
-        site_floors = {str(f) for f in (site_domain.get("floors") or [])}
+        e3_floors = _string_set(e3_domain.get("floors"))
+        site_floors = _string_set(site_domain.get("floors"))
         untested = sorted(site_floors - e3_floors)
         add(
             "DOM-1",
-            not untested,
+            bool(e3_floors) and not untested,
             "site floors are inside the E3 domain"
-            if not untested
+            if e3_floors and not untested
             else f"site floor(s) not validated at E3: {', '.join(untested) or '<none recorded>'}",
         )
 
-        e3_payloads = [float(p) for p in (e3_domain.get("payloads_kg") or [])]
-        site_payload = float(site_domain.get("max_payload_kg") or 0.0)
-        add(
-            "DOM-2",
-            bool(e3_payloads) and site_payload <= max(e3_payloads),
-            f"site payload {site_payload:g} kg <= E3 maximum {max(e3_payloads):g} kg"
-            if e3_payloads and site_payload <= max(e3_payloads)
-            else f"site payload {site_payload:g} kg exceeds the E3-validated maximum "
-            f"{max(e3_payloads):g} kg" if e3_payloads else "E3 report records no payload levels",
-        )
+        e3_payloads = _finite_numbers(e3_domain.get("payloads_kg"))
+        site_payload = _finite_number(site_domain.get("max_payload_kg"))
+        payload_ok = bool(e3_payloads) and site_payload is not None and site_payload <= max(e3_payloads)
+        if payload_ok:
+            payload_detail = f"site payload {site_payload:g} kg <= E3 maximum {max(e3_payloads):g} kg"
+        elif e3_payloads:
+            payload_detail = (
+                f"site payload {site_payload:g} kg exceeds the E3-validated maximum {max(e3_payloads):g} kg"
+                if site_payload is not None
+                else "site max_payload_kg is not a valid number"
+            )
+        else:
+            payload_detail = "E3 report records no payload levels"
+        add("DOM-2", payload_ok, payload_detail)
 
-        e3_speeds = [float(s) for s in (e3_domain.get("speeds_mps") or [])]
-        site_speed = float(site_domain.get("max_speed_mps") or 0.0)
-        add(
-            "DOM-3",
-            bool(e3_speeds) and site_speed <= max(e3_speeds),
-            f"site speed {site_speed:g} m/s <= E3 maximum {max(e3_speeds):g} m/s"
-            if e3_speeds and site_speed <= max(e3_speeds)
-            else f"site speed {site_speed:g} m/s exceeds the E3-validated maximum "
-            f"{max(e3_speeds):g} m/s" if e3_speeds else "E3 report records no speed points",
-        )
+        e3_speeds = _finite_numbers(e3_domain.get("speeds_mps"))
+        site_speed = _finite_number(site_domain.get("max_speed_mps"))
+        speed_ok = bool(e3_speeds) and site_speed is not None and site_speed <= max(e3_speeds)
+        if speed_ok:
+            speed_detail = f"site speed {site_speed:g} m/s <= E3 maximum {max(e3_speeds):g} m/s"
+        elif e3_speeds:
+            speed_detail = (
+                f"site speed {site_speed:g} m/s exceeds the E3-validated maximum {max(e3_speeds):g} m/s"
+                if site_speed is not None
+                else "site max_speed_mps is not a valid number"
+            )
+        else:
+            speed_detail = "E3 report records no speed points"
+        add("DOM-3", speed_ok, speed_detail)
 
     mix = record.get("task_mix") or []
     classes = len(mix)
