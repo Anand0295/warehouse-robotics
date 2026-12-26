@@ -14,7 +14,7 @@ You do not need a robot. Most of the open work needs only Python and a laptop.
 
 | You know | Start with |
 |---|---|
-| Python, first contribution | [Existing SKU is overwritten](https://github.com/valtoryn/warehouse-robotics/issues/291) · [Very large numbers](https://github.com/valtoryn/warehouse-robotics/issues/369) · [Benchmark without simulated time](https://github.com/valtoryn/warehouse-robotics/issues/302) · [Obstacle values](https://github.com/valtoryn/warehouse-robotics/issues/379) · [Type checks for six modules](https://github.com/valtoryn/warehouse-robotics/issues/307) |
+| Python, first contribution | [Existing SKU is overwritten](https://github.com/valtoryn/warehouse-robotics/issues/291) · [Very large numbers](https://github.com/valtoryn/warehouse-robotics/issues/369) · [One robot limit](https://github.com/valtoryn/warehouse-robotics/issues/316) · [Type checks for six modules](https://github.com/valtoryn/warehouse-robotics/issues/307) |
 | Python, tests and tools | [v2 API route tests](https://github.com/valtoryn/warehouse-robotics/issues/297) · [Type checks](https://github.com/valtoryn/warehouse-robotics/issues/353) · [TLS self-check](https://github.com/valtoryn/warehouse-robotics/issues/299) · [Windows and macOS](https://github.com/valtoryn/warehouse-robotics/issues/306) |
 | Algorithms and graphs | [Paused robots get new orders](https://github.com/valtoryn/warehouse-robotics/issues/278) · [Slow step when orders wait](https://github.com/valtoryn/warehouse-robotics/issues/260) · [Find dead ends in a map](https://github.com/valtoryn/warehouse-robotics/issues/261) · [Orders wait when robots are busy](https://github.com/valtoryn/warehouse-robotics/issues/330) |
 | MQTT, VDA 5050, fleet software | [Last will value](https://github.com/valtoryn/warehouse-robotics/issues/256) · [instantActions format](https://github.com/valtoryn/warehouse-robotics/issues/257) · [Message schemas](https://github.com/valtoryn/warehouse-robotics/issues/322) · [Unsupported actions](https://github.com/valtoryn/warehouse-robotics/issues/323) · [Test with NVIDIA Mission Dispatch](https://github.com/valtoryn/warehouse-robotics/issues/259) |
@@ -55,7 +55,7 @@ For a task that starts with a design, post a short outline in the issue. One per
 
 Milestone 1 comes first. Milestones 2 to 5 can run side by side. Milestone 6 needs 5 and an independent safety channel. There are no dates, because the project is run by volunteers.
 
-After that: a second chassis type that is not differential drive, module interfaces for payloads and sensors, and a site pilot. The architecture must not rule these out today, but nobody is building them yet.
+After that: a second chassis type that is not differential drive, module interfaces for payloads and sensors, and a site pilot. The architecture must not rule these out today, but nobody is building them yet. Post-pilot engineering specs (SLOs/hardening, Config A vs B generalization boundary, L0–L4 safety track, and multi-site blueprint) are documented as groundwork under `docs/engineering/`.
 
 ## Always welcome
 

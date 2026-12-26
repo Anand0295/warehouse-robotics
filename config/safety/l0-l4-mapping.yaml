@@ -1,0 +1,101 @@
+# Machine-readable L0-L4 safety-evidence mapping (R08 section 5.1).
+#
+# Honest repository state: no certified safety function exists today.
+# Every software item sits at L0 at most; hardware/third-party levels L1-L4
+# require independent hardware, testing, and qualified conformity assessment.
+
+schema_version: "1.0.0"
+certified_safety_function_exists: false
+production_safety_approved: false
+reference_ladder: "docs/research/08-safety-and-verification.md#51-evidence-ladder"
+
+items:
+  - id: "SAF-SW-01"
+    component: "src/valtoryn_safety/valtoryn_safety/safety_gate.py"
+    function: "Pure software three-way verdict (ALLOW / ALLOW_DEGRADED / DENY) with freshness check"
+    current_level: "L0"
+    target_level: "L0"
+    role: "safety_adjacent_software_groundwork"
+    stub_state: "implemented_non_protective"
+    missing_for_next_level: "Software-only; protective functions must live in an independent certified safety domain (ADR-010)."
+
+  - id: "SAF-SW-02"
+    component: "src/valtoryn_safety/valtoryn_safety/safety_gate_consumer_node.py"
+    function: "Fail-closed cmd_vel gate republishing zero on stale/missing/DENY verdict"
+    current_level: "L0"
+    target_level: "L0"
+    role: "safety_adjacent_software_groundwork"
+    stub_state: "implemented_non_protective"
+    missing_for_next_level: "ROS node is non-protective and depends on simulated_safety_status in CI."
+
+  - id: "SAF-SW-03"
+    component: "src/valtoryn_safety/valtoryn_safety/sim_safety_status_node.py"
+    function: "Labelled simulated SafetyStatus publisher for Gazebo CI runs"
+    current_level: "L0"
+    target_level: "L0"
+    role: "simulation_fixture"
+    stub_state: "simulated_only"
+    missing_for_next_level: "Must never run on a physical robot; replace with read-only HA-6 channel from certified safety domain."
+
+  - id: "SAF-BT-01"
+    component: "src/valtoryn_task_bt/include/valtoryn_task_bt/dock_robot_stub.hpp"
+    function: "Behavior-tree docking action"
+    current_level: "NONE"
+    target_level: "L3"
+    role: "mission_stub"
+    stub_state: "fail_closed"
+    missing_for_next_level: "Physical docking mechanism, charger interlock, L1-L3 validation."
+
+  - id: "SAF-BT-02"
+    component: "src/valtoryn_task_bt/include/valtoryn_task_bt/payload_stubs.hpp"
+    function: "Behavior-tree payload pick/drop actions"
+    current_level: "NONE"
+    target_level: "L3"
+    role: "mission_stub"
+    stub_state: "fail_closed"
+    missing_for_next_level: "Physical payload actuator, retention sensors, hazard analysis, L1-L3 validation."
+
+  - id: "SAF-HW-01"
+    component: "independent_safety_controller"
+    function: "Certified safety PLC/controller supervising protective fields, mode, and stop chain"
+    current_level: "NONE"
+    target_level: "L4"
+    role: "protective_safety_domain"
+    stub_state: "not_implemented"
+    missing_for_next_level: "Hardware selection, wiring, HIL fault injection (L1), bench (L2), system test (L3), notified-body/assessor review (L4)."
+
+  - id: "SAF-HW-02"
+    component: "protective_safety_scanner"
+    function: "Certified safety laser scanner (IEC 61496-3) feeding OSSD/safe network to safety controller"
+    current_level: "NONE"
+    target_level: "L4"
+    role: "protective_safety_domain"
+    stub_state: "not_implemented"
+    missing_for_next_level: "Part selection, mounting, ISO 13855 field sizing, L2-L4 verification."
+
+  - id: "SAF-HW-03"
+    component: "emergency_stop_chain"
+    function: "Hardwired E-stop circuit (ISO 13850) independent of ROS"
+    current_level: "NONE"
+    target_level: "L4"
+    role: "protective_safety_domain"
+    stub_state: "not_implemented"
+    missing_for_next_level: "Hardwired circuit, reset interlock, L1-L4 verification."
+
+  - id: "SAF-HW-04"
+    component: "safe_torque_off_and_brake"
+    function: "Drive STO/SS1 (IEC 61800-5-2) and spring-applied holding brake"
+    current_level: "NONE"
+    target_level: "L4"
+    role: "protective_safety_domain"
+    stub_state: "not_implemented"
+    missing_for_next_level: "Drive/brake selection, stopping-distance measurement across loads/floors, L1-L4 verification."
+
+  - id: "SAF-PROC-01"
+    component: "risk_assessment_and_conformity"
+    function: "ISO 12100 risk assessment, ISO 3691-4 verification dossier, qualified third-party conformity assessment"
+    current_level: "NONE"
+    target_level: "L4"
+    role: "regulatory_assurance"
+    stub_state: "not_implemented"
+    missing_for_next_level: "Licensed standards review, signed hazard log, accredited lab / notified-body assessment."

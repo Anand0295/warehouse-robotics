@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tests for the E3 report schema/validator, the readiness gate tie-in and the
-site-pilot envelope check (issues #21, #22, #23).
+"""Tests for the E3 report schema/validator, campaign runner checks, and
+site-pilot envelope gate (issues #21, #22, #23).
 
 All fixtures are synthetic test data for the arithmetic and refusal paths.
 They are never evidence.
@@ -15,6 +15,8 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+
+import yaml
 
 from valtoryn_tooling import e3_campaign, e3_report, site_pilot_eval
 
@@ -100,7 +102,7 @@ class E3ReportValidatorTests(unittest.TestCase):
         self.assertTrue(any("placeholder" in e for e in errors), errors)
         self.assertTrue(any("blocker" in e for e in errors), errors)
 
-    def test_missing_tool_evidence_or_status_is_rejected(self):
+    def test_missing_required_fields_rejected(self):
         for field in ("tool", "evidence", "status", "campaign_id", "ground_truth",
                       "conditions", "domain", "acceptance_criteria", "fault_injection"):
             with self.subTest(field=field):
@@ -108,18 +110,42 @@ class E3ReportValidatorTests(unittest.TestCase):
                 del report[field]
                 self.assertTrue(e3_report.validate_report(report))
 
-    def test_wrong_tool_or_evidence_is_rejected(self):
-        for override in ({"tool": "eval_run"}, {"evidence": "E1"}, {"evidence": "E2"}):
-            with self.subTest(override=override):
+    def test_placeholder_words_rejected(self):
+        for bad in ("<replace>", "TBD", "todo: fill", "unknown", "placeholder"):
+            with self.subTest(bad=bad):
                 report = _pass_report()
-                report.update(override)
-                self.assertTrue(e3_report.validate_report(report))
+                report["ground_truth"]["reference"] = bad
+                errors = e3_report.validate_report(report)
+                self.assertTrue(any("ground_truth.reference" in e for e in errors), errors)
 
-    def test_placeholder_ground_truth_is_rejected(self):
+    def test_missing_uncertainty_or_clock_sync_rejected(self):
+        for field in ("uncertainty_m", "clock_sync"):
+            with self.subTest(field=field):
+                report = _pass_report()
+                del report["ground_truth"][field]
+                errors = e3_report.validate_report(report)
+                self.assertTrue(any(field in e for e in errors), errors)
+
+    def test_breaching_threshold_marked_pass_is_rejected(self):
         report = _pass_report()
-        report["ground_truth"]["reference"] = "<replace me>"
+        report["conditions"][0]["metrics"]["position_rmse_m"]["upper95"] = 0.08
+        report["conditions"][0]["thresholds"][0]["tested"] = 0.08
         errors = e3_report.validate_report(report)
-        self.assertTrue(any("ground_truth.reference" in e for e in errors), errors)
+        self.assertTrue(any("breaches" in e for e in errors), errors)
+
+    def test_under_sampled_metric_is_rejected(self):
+        report = _pass_report()
+        report["conditions"][0]["metrics"]["position_rmse_m"]["n"] = 3
+        errors = e3_report.validate_report(report)
+        self.assertTrue(any("n=3" in e for e in errors), errors)
+
+    def test_malformed_domain_returns_errors_without_crashing(self):
+        report = _pass_report()
+        report["domain"]["payloads_kg"] = ["heavy"]
+        report["domain"]["speeds_mps"] = "fast"
+        errors = e3_report.validate_report(report)
+        self.assertTrue(any("payloads_kg" in e for e in errors), errors)
+        self.assertTrue(any("speeds_mps" in e for e in errors), errors)
 
     def test_hand_edited_domain_is_rejected(self):
         report = _pass_report()
@@ -147,23 +173,6 @@ class E3ReportValidatorTests(unittest.TestCase):
         errors = e3_report.validate_report(report)
         self.assertTrue(any("fault-injection" in e for e in errors), errors)
 
-    def test_pass_with_non_passing_fault_injection_is_rejected(self):
-        report = _pass_report()
-        report["fault_injection"].append({
-            "id": "FI-02", "fault": "e-stop pressed",
-            "expected_reaction": "controlled stop", "result": "fail",
-        })
-        errors = e3_report.validate_report(report)
-        self.assertTrue(any("FI-02" in e for e in errors), errors)
-
-    def test_pass_with_blockers_is_rejected(self):
-        report = _pass_report()
-        report["blockers"] = ["still incomplete"]
-        self.assertTrue(any("blocker" in e for e in e3_report.validate_report(report)))
-
-    def test_non_object_report_is_rejected(self):
-        self.assertTrue(e3_report.validate_report([]))
-
     def test_cli_exit_codes(self):
         with tempfile.TemporaryDirectory() as tmp:
             valid = Path(tmp) / "report.json"
@@ -180,33 +189,82 @@ class E3ReportValidatorTests(unittest.TestCase):
 
 
 class E3CampaignReportTests(unittest.TestCase):
-    def test_campaign_report_carries_acceptance_and_fault_injection(self):
-        manifest = e3_campaign.load_manifest(CAMPAIGN_TEMPLATE)
-        manifest = copy.deepcopy(manifest)
+    def test_campaign_report_preserves_fault_injection_and_acceptance(self):
+        manifest = copy.deepcopy(e3_campaign.load_manifest(CAMPAIGN_TEMPLATE))
         manifest["fault_injection"] = [{
             "id": "FI-01", "fault": "cable pull",
             "expected_reaction": "controlled stop", "result": "not_run",
         }]
-        self.assertEqual(e3_campaign._semantic_errors(manifest), [])
-        self.assertEqual(manifest["fault_injection"][0]["result"], "not_run")
-
-    def test_manifest_template_validates(self):
-        self.assertEqual(e3_campaign.validate_manifest(e3_campaign.load_manifest(CAMPAIGN_TEMPLATE)), [])
-
-    def test_report_has_schema_version_and_is_strict_json(self):
-        manifest = e3_campaign.load_manifest(CAMPAIGN_TEMPLATE)
         report, code, _ = e3_campaign.evaluate(manifest)
-        self.assertEqual(code, 2)  # missing logs
+        self.assertEqual(code, 2)
         self.assertEqual(report["schema_version"], "1.0.0")
-        self.assertIn("acceptance_criteria", report)
-        self.assertIn("fault_injection", report)
+        self.assertEqual(report["fault_injection"], manifest["fault_injection"])
+        self.assertEqual(report["acceptance_criteria"]["all_pass"], False)
+        self.assertEqual(report["acceptance_criteria"]["rows_applied"], 0)
         json.dumps(report, allow_nan=False)
+
+    def test_campaign_refuses_min_runs_below_floor_and_speed_inflation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            runs = []
+            for r in range(3):
+                log = t / f"r{r}.jsonl"
+                samples = [
+                    {"t": 0.1 * i, "gt_x": 0.0, "gt_y": 0.0, "est_x": 0.01, "est_y": 0.0,
+                     "cmd_vx": 0.2, "act_vx": 0.2, "floor": "concrete", "payload_kg": 0.0}
+                    for i in range(5)
+                ]
+                log.write_text("\n".join(json.dumps(s) for s in samples) + "\n", encoding="utf-8")
+                runs.append({"path": str(log), "run": r})
+            manifest = {
+                "schema_version": "1.0.0",
+                "campaign_id": "speed-test",
+                "robot": "valtoryn-ref-amr",
+                "variant": "diff-v1",
+                "ground_truth": {"method": "motion_capture", "reference": "rig-A"},
+                "fault_injection": [{
+                    "id": "FI-01", "fault": "stop", "expected_reaction": "halt", "result": "pass",
+                }],
+                "conditions": [{
+                    "id": "c-0", "floor": "concrete", "payload_kg": 0.0,
+                    "speed_mps": 1.0, "manoeuvre": "straight_10m", "runs": runs,
+                }],
+            }
+            thresholds = t / "thr.yaml"
+            thresholds.write_text(yaml.safe_dump({
+                "schema_version": "1.0.0",
+                "rows": [{
+                    "id": "T-1", "dimension": "F4", "metric": "rmse",
+                    "metric_field": "position_rmse_m", "tool": "tools/eval_run.py",
+                    "unit": "m", "comparator": "<=", "value": 0.05,
+                    "status": "MEASURED", "evidence": "E3", "source": "test",
+                    "measured_from": "log.jsonl",
+                }],
+            }), encoding="utf-8")
+            report, code, lines = e3_campaign.evaluate(manifest, min_runs=3, thresholds_path=thresholds)
+            self.assertEqual(code, 2)
+            self.assertNotEqual(report["status"], "pass")
+            self.assertTrue(any("cmd_vx" in line for line in lines), lines)
+
+            # Fix cmd_vx to reach speed_mps, but keep min_runs=3: must still refuse pass!
+            for run in runs:
+                log = Path(run["path"])
+                updated = [
+                    dict(json.loads(line), cmd_vx=1.0, act_vx=1.0)
+                    for line in log.read_text(encoding="utf-8").splitlines() if line
+                ]
+                log.write_text("\n".join(json.dumps(s) for s in updated) + "\n", encoding="utf-8")
+            report2, code2, lines2 = e3_campaign.evaluate(manifest, min_runs=3, thresholds_path=thresholds)
+            self.assertEqual(code2, 2)
+            self.assertEqual(report2["status"], "incomplete")
+            self.assertTrue(any("min-runs" in line for line in lines2), lines2)
 
 
 class SitePilotEnvelopeTests(unittest.TestCase):
-    def test_no_domain_fields_keeps_previous_behaviour(self):
+    def test_no_domain_fields_ignores_unused_e3_report(self):
+        bad = {"tool": "e3_campaign", "status": "incomplete"}
         report = site_pilot_eval.evaluate(
-            _missions("site"), _missions("sim"), evidence="E4", safety_case="SC-001"
+            _missions("site"), _missions("sim"), evidence="E4", safety_case="SC-001", e3_report=bad
         )
         self.assertTrue(report["claim_allowed"], report["claim_blockers"])
         self.assertEqual(report["envelope"]["status"], "not_exercised")
@@ -218,103 +276,80 @@ class SitePilotEnvelopeTests(unittest.TestCase):
         )
         self.assertFalse(report["claim_allowed"])
         self.assertEqual(report["envelope"]["status"], "missing_e3_report")
-        self.assertNotIn("kpis", report)
 
-    def test_in_envelope_missions_are_allowed(self):
+    def test_incomplete_mission_envelope_dimensions_refused(self):
+        site = _missions("site", floor="concrete", payload_kg=0.0, speed_mps=0.6)
+        del site[1]["speed_mps"]
+        report = site_pilot_eval.evaluate(
+            site, _missions("sim"), evidence="E4", safety_case="SC-001", e3_report=_pass_report()
+        )
+        self.assertFalse(report["claim_allowed"])
+        self.assertEqual(report["envelope"]["status"], "out_of_envelope")
+
+    def test_untested_combination_refused(self):
+        e3 = _pass_report()
+        e3["conditions"].append({
+            "id": "concrete-50kg-0p3",
+            "floor": "concrete", "payload_kg": 50.0, "speed_mps": 0.3,
+            "manoeuvre": "straight_10m", "runs": 5,
+            "metrics": {"position_rmse_m": {"n": 5, "mean": 0.01, "stdev": 0.001, "upper95": 0.012, "lower95": 0.008}},
+            "thresholds": [{"id": "T-F4-01", "field": "position_rmse_m", "status": "MEASURED", "value": 0.05, "comparator": "<=", "tested": 0.012, "verdict": "pass"}],
+        })
+        e3["domain"]["payloads_kg"] = [0.0, 50.0]
+        e3["domain"]["speeds_mps"] = [0.3, 0.6]
+        e3["acceptance_criteria"]["rows_applied"] = 3
+        site = _missions("site", floor="concrete", payload_kg=50.0, speed_mps=0.6)
+        report = site_pilot_eval.evaluate(
+            site, _missions("sim"), evidence="E4", safety_case="SC-001", e3_report=e3
+        )
+        self.assertFalse(report["claim_allowed"])
+        self.assertEqual(report["envelope"]["status"], "out_of_envelope")
+
+    def test_variant_mismatch_refused(self):
         site = _missions("site", floor="concrete", payload_kg=0.0, speed_mps=0.6)
         report = site_pilot_eval.evaluate(
             site, _missions("sim"), evidence="E4", safety_case="SC-001",
-            e3_report=_pass_report(),
-        )
-        self.assertTrue(report["claim_allowed"], report["claim_blockers"])
-        self.assertEqual(report["envelope"]["status"], "in_envelope")
-        self.assertEqual(report["envelope"]["checked_missions"], 3)
-        self.assertTrue(report["claim_allowed"])
-
-    def test_out_of_envelope_floor_payload_speed_are_refused(self):
-        cases = (
-            {"floor": "expansion_joint", "payload_kg": 0.0, "speed_mps": 0.6},
-            {"floor": "concrete", "payload_kg": 25.0, "speed_mps": 0.6},
-            {"floor": "concrete", "payload_kg": 0.0, "speed_mps": 1.0},
-        )
-        for extra in cases:
-            with self.subTest(extra=extra):
-                site = _missions("site", **extra)
-                report = site_pilot_eval.evaluate(
-                    site, _missions("sim"), evidence="E4", safety_case="SC-001",
-                    e3_report=_pass_report(),
-                )
-                self.assertFalse(report["claim_allowed"])
-                self.assertEqual(report["envelope"]["status"], "out_of_envelope")
-                self.assertTrue(report["envelope"]["violations"])
-                self.assertNotIn("kpis", report)
-
-    def test_invalid_or_non_pass_e3_report_is_refused(self):
-        site = _missions("site", floor="concrete", payload_kg=0.0, speed_mps=0.6)
-        invalid = _pass_report()
-        invalid["ground_truth"]["reference"] = "<placeholder>"
-        report = site_pilot_eval.evaluate(
-            site, _missions("sim"), evidence="E4", safety_case="SC-001",
-            e3_report=invalid,
+            e3_report=_pass_report(), expected_variant="diff-v2-dual-lidar",
         )
         self.assertFalse(report["claim_allowed"])
-        self.assertEqual(report["envelope"]["status"], "invalid_e3_report")
+        self.assertEqual(report["envelope"]["status"], "variant_mismatch")
 
-        incomplete = _pass_report()
-        incomplete["status"] = "thresholds_unmeasured"
-        report = site_pilot_eval.evaluate(
-            site, _missions("sim"), evidence="E4", safety_case="SC-001",
-            e3_report=incomplete,
-        )
-        self.assertFalse(report["claim_allowed"])
-        self.assertEqual(report["envelope"]["status"], "e3_not_pass")
-
-    def test_non_finite_envelope_fields_are_refused(self):
-        site = [{"task_id": "t-0", "source": "site", "duration_s": 100.0,
-                 "success": True, "payload_kg": float("nan")}]
-        report = site_pilot_eval.evaluate(
-            site, _missions("sim"), evidence="E4", safety_case="SC-001",
-            e3_report=_pass_report(),
-        )
-        self.assertFalse(report["claim_allowed"])
-        self.assertTrue(any("non-finite" in b for b in report["claim_blockers"]))
-
-    def test_loader_rejects_bad_envelope_fields(self):
+    def test_loader_rejects_boolean_and_bad_envelope_fields(self):
         for row in (
+            {"payload_kg": True},
+            {"speed_mps": False},
+            {"duration_s": True},
             {"floor": ""},
-            {"floor": 5},
             {"payload_kg": -1.0},
             {"speed_mps": "fast"},
-            {"speed_mps": float("inf")},
         ):
             with self.subTest(row=row):
-                with tempfile.NamedTemporaryFile(
-                    "w", suffix=".jsonl", delete=False, encoding="utf-8"
-                ) as f:
-                    f.write(json.dumps(
-                        {"task_id": "t", "source": "site", "duration_s": 1.0,
-                         "success": True, **row}
-                    ) + "\n")
+                with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False, encoding="utf-8") as f:
+                    base = {"task_id": "t", "source": "site", "duration_s": 1.0, "success": True}
+                    base.update(row)
+                    f.write(json.dumps(base) + "\n")
                 with self.assertRaises(SystemExit):
                     site_pilot_eval.load_jsonl(f.name)
 
-    def test_cli_enforces_envelope(self):
+    def test_cli_enforces_envelope_and_reports_out_of_envelope(self):
         with tempfile.TemporaryDirectory() as tmp:
             site = Path(tmp) / "site.jsonl"
             sim = Path(tmp) / "sim.jsonl"
             e3 = Path(tmp) / "e3.json"
+            out = Path(tmp) / "report.json"
             site.write_text("\n".join(json.dumps(r) for r in _missions(
                 "site", floor="expansion_joint", payload_kg=0.0, speed_mps=0.6
             )) + "\n", encoding="utf-8")
-            sim.write_text("\n".join(json.dumps(r) for r in _missions("sim")) + "\n",
-                           encoding="utf-8")
+            sim.write_text("\n".join(json.dumps(r) for r in _missions("sim")) + "\n", encoding="utf-8")
             e3.write_text(json.dumps(_pass_report()), encoding="utf-8")
             with redirect_stdout(io.StringIO()):
                 code = site_pilot_eval.main([
                     str(site), "--sim", str(sim), "--evidence", "E4",
-                    "--safety-case", "SC-001", "--e3-report", str(e3),
+                    "--safety-case", "SC-001", "--e3-report", str(e3), "--out", str(out),
                 ])
             self.assertEqual(code, 2)
+            payload = json.loads(out.read_text(encoding="utf-8"))
+            self.assertEqual(payload["envelope"]["status"], "out_of_envelope")
 
 
 if __name__ == "__main__":

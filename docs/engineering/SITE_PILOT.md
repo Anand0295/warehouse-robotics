@@ -30,14 +30,46 @@ E4 is **not** any of the following, and this protocol never claims them:
 | ID | Prerequisite | Evidence expected |
 |---|---|---|
 | SP-1 | Phase 5 vehicle acceptance met: HIL loop stable, E2 component data collected, safety state consumed on the real channel | Phase 5 closure record; issues #18–#20 closed with bench evidence |
-| SP-2 | Physical E3 vehicle validation completed for the variant used at site | `tools/e3_campaign.py` report validated by `tools/e3_report.py`, labelled E3 with status `pass`, at least 5 repeats per condition, measured thresholds and a passing fault-injection check; ground-truth method recorded (VS-2) |
+| SP-2 | Physical E3 vehicle validation completed for the variant used at site | `tools/e3_campaign.py` report validated by `tools/e3_report.py` (`schemas/e3-report.schema.json`): labelled `E3`, status `pass`, >= 5 repeats per condition and scored metric, ground-truth calibration/uncertainty/clock sync (VS-2), measured passing thresholds, passing fault-injection checks, fresh (`generated_at` within `--max-e3-age-days`), and signed (`signature`) |
 | SP-3 | Written site agreement: area, hours, task mix, supervision, exclusion zones, emergency stop ownership | Signed site document |
 | SP-4 | ISO 3691-4 safety-case workstream sign-off for the pilot's operating domain; any deployment claim requires that workstream's output | Safety-case reference passed to the tool as `--safety-case` |
-| SP-5 | Site survey: geometry deviation against the authored world, floor types and slopes, people/vehicle traffic observation | Survey record feeds F17/F18 and the simulation replay |
-| SP-6 | Logging in place on both sides: site missions and the matched simulation missions, same task identifiers | Two JSONL logs in the section 3 schema |
+| SP-5 | Site survey: geometry deviation against the authored world, floor types and slopes, people/vehicle traffic observation | Survey record plus optional `site_survey_checklist` (`floor_condition`, `aisle_widths_measured`, `obstacles_mapped`, `charging_zones_verified`, `network_coverage_logged`) |
+| SP-6 | Logging in place on both sides: site missions and the matched simulation missions, same task identifiers | Two JSONL logs in the section 3 schema plus matched `sim_baseline` for the same site layout |
 
 If any prerequisite is missing, the pilot does not start. Recording a pilot without SP-4 would
 produce data that cannot be used for a deployment claim.
+
+### Safety boundary (software groundwork only)
+
+The software-side safety gate and readiness checker in this repository are **groundwork only**.
+Any real site pilot additionally requires:
+
+- an independent safety controller (outside ROS),
+- a safety-rated protective scanner,
+- a hardwired emergency stop (E-stop),
+- Safe Torque Off (STO),
+- a documented risk assessment, and
+- a qualified conformity assessment under the applicable regulations.
+
+Behavior-tree docking and payload pick/drop nodes remain intentional fail-closed stubs until
+physical mechanisms are implemented and validated.
+
+### Site survey checklist (SP-5)
+
+| Checklist key | Item | Verification |
+|---|---|---|
+| `floor_condition` | Floor surfaces, transitions, slopes, expansion joints | Labelled consistently with E3 domain floors |
+| `aisle_widths_measured` | Minimum clear aisle widths | Compared against E3-validated `min_aisle_width_m` (`DOM-4`) |
+| `obstacles_mapped` | Fixed racks, bollards, doorways, blind corners | Matched to the simulation baseline layout |
+| `charging_zones_verified` | Charger location, clearance, electrical supply | Verified for safe entry/exit (docking BT remains fail-closed) |
+| `network_coverage_logged` | Site Wi-Fi/RF coverage, dropouts, latency | Feeds netem replay for matched simulation (F16/F17) |
+
+### Instrumentation requirements
+
+- **Ground-truth pose:** calibrated reference (motion capture, surveyed marks, or total station; VS-2) with recorded frame transform and uncertainty.
+- **Timestamps:** shared clock between robot and ground-truth/site logs with recorded offset and drift.
+- **Logs:** raw, unmodified mission logs (JSONL per section 3; optional MCAP/rosbag2 capture) retaining all runs including aborts and failures.
+- **Evidence labels:** engineering evidence uses **E0–E4**; safety-case evidence uses the independent **L0–L4** ladder (never substituted for one another).
 
 ## 3. Mission log schema (JSONL, one object per mission)
 
@@ -45,15 +77,19 @@ produce data that cannot be used for a deployment claim.
 |---|---|---|
 | `task_id` | yes | Stable mission identifier, identical for the site mission and its simulation counterpart |
 | `source` | yes | `site`/`physical` in the site log; `sim`/`simulated`/`simulation` in the simulation log |
-| `duration_s` | yes | Mission wall-clock duration |
+| `duration_s` | yes | Mission wall-clock duration / cycle time (s) |
 | `success` | yes | Mission result (boolean), per the mission's own pass criterion |
-| `wait_s` | optional | Time spent waiting for a lane/reservation |
+| `wait_s` | optional | Time spent waiting for a lane/reservation (s) |
 | `deadlocks` | optional | Deadlock events observed during the mission |
+| `deviation_m` | optional | Observed path/pose deviation from planned route (m) |
+| `interventions` | optional | Human intervention count during the mission |
+| `downtime_s` | optional | Unplanned downtime during the mission (s, used for availability) |
+| `fault_recovery_s` | optional | Elapsed time from fault onset to resumed operation (s) |
+| `floor` | optional | Floor label for E3 envelope checking |
+| `payload_kg` | optional | Payload mass for E3 envelope checking (kg) |
+| `speed_mps` | optional | Max commanded speed for E3 envelope checking (m/s) |
 | `robot` | optional | Robot identifier; combined with `task_id` to form the pairing key |
 | `run` | optional | 0-based repeat index for the same task/robot (default 0) |
-| `floor` | optional | Floor label the mission ran on; checked against the E3 envelope |
-| `payload_kg` | optional | Payload carried during the mission (kg); checked against the E3 envelope |
-| `speed_mps` | optional | Speed limit/commanded cruise of the mission (m/s); checked against the E3 envelope |
 
 A record is identified by `(task_id, robot, run)`, so repeats of a mission are runs `0..N-1`
 rather than duplicate keys; identical records for the same run are still refused. Comparison
@@ -104,10 +140,20 @@ safety case, and the readiness record it writes says so.
 
 | KPI | Source field | Comparison |
 |---|---|---|
+| Throughput | derived (`success`, `duration_s`) | Successful missions per hour of total logged duration |
+| Cycle time / duration | `duration_s` | Interval overlap plus paired per-task difference |
 | Mission success rate | `success` | Site vs simulation interval overlap |
-| Mission duration | `duration_s` | Interval overlap plus paired per-task difference |
+| Path/pose deviation | `deviation_m` | Interval overlap plus paired per-task difference |
+| Intervention count | `interventions` | Interval overlap plus paired per-task difference |
+| Availability | derived (`duration_s`, `downtime_s`) | `(total_duration - total_downtime) / total_duration` |
+| Fault recovery time | `fault_recovery_s` | Interval overlap plus paired per-task difference |
 | Lane/reservation wait | `wait_s` | Interval overlap plus paired per-task difference |
 | Deadlock events | `deadlocks` | Site vs simulation rate |
+
+Pass `--e3-report <path>` to `tools/site_pilot_eval.py` to flag site mission records whose
+`floor`, `payload_kg`, or `speed_mps` exceed the E3-validated domain. The report also flags
+statistically weak comparisons (sample size `< 5` per side, `< 3` paired groups, or 95% CI
+half-width `> 25%` of the mean).
 
 Each KPI is reported with n, mean, sample standard deviation and a 95% interval. Intervals are
 descriptive: the acceptance thresholds are set from measured data (VS-1; proposed limits and the
@@ -140,12 +186,21 @@ The verdict uses both the marginal KPI intervals and the paired per-task differe
 | `divergent` | A KPI interval does not overlap, or a paired difference excludes zero — including when the marginal intervals overlap but the difference is consistent across tasks |
 | `insufficient_data` | A KPI or paired difference has fewer than two observations per side, so no comparison can be made |
 
-## 7. Exit criteria and open items
+## 7. Exit criteria, issue mapping, and open items
 
 The Phase 6 E4 item closes when: SP-G1..SP-G4 pass, a site report exists with the E4 label and
 its safety-case reference, F-dimension thresholds for the validated domain are recorded, and the
 domain bounds are written into the validation record. Until then Phase 6 remains open and no
 site, safety or deployment claim is made anywhere in the documentation.
+
+| Issue | Relevance to E4 site pilot |
+|---|---|
+| #18 | CAN bench validation of drive daemon + CiA 402 (SP-1 hardware prerequisite) |
+| #19 | IMU driver and real-sensor Allan variance (SP-1 hardware prerequisite) |
+| #20 | Safety-domain physical channel (HA-6) and MCU link (HA-5) (SP-1 / SP-4) |
+| #21 | Physical E3 vehicle validation runs (SP-2 prerequisite, envelope source) |
+| #22 | E4 site pilot execution and gate enforcement (SP-G1..SP-G4) |
+| #23 | F-dimension thresholds from measured data (required for E3 `pass` status) |
 
 Open items: VS-1 (repeat count and tolerance bands — proposed protocol in the
 [E3 threshold protocol](E3_THRESHOLD_PROTOCOL.md)), VS-2 (ground-truth method), VS-3 (ISO

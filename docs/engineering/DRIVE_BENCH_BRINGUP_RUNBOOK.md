@@ -62,7 +62,7 @@ bring-up until the E-stop and STO requirements are satisfied and witnessed.
 - [ ] CiA 402 drive (or ODrive in CiA 402 mode) with its EDS/manual.
 - [ ] SocketCAN-capable CAN adapter or the robot CAN bus.
 - [ ] Bench power supply with current limit and disconnect.
-- [ ] Correct bus termination (120 Ω at both ends) and a common ground.
+- [ ] Correct bus termination (120 Ω at both ends `[REC]` — standard CAN bus practice, verify against drive manual; see [CAN_BENCH_VALIDATION.md](CAN_BENCH_VALIDATION.md)) and a common ground.
 - [ ] Drive configured for the intended node id and bitrate.
 - [ ] Wired E-stop and STO/safety input verified before motion.
 - [ ] Linux bench host with `python-can` installed (`pip install "python-can>=4.2,<5.0"`).
@@ -110,7 +110,8 @@ python tools/run_drive_bench_check.py --simulate \
     --eds config/drives/ref-amr-diff-v1.yaml
 
 # 1. Bring up the interface and confirm the drive transmits.
-ip link set can0 up type can bitrate 500000   # must match the drive
+#    500000 is an illustrative example [REC]; match the delivered drive's EDS/manual.
+ip link set can0 up type can bitrate 500000   # illustrative [REC]; must match the drive
 candump can0                                  # expect heartbeats / boot-up
 
 # 2. Supervised hardware bench run (E2 only if a real drive moves).

@@ -47,7 +47,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 
-from valtoryn_tooling import eval_run  # noqa: E402
+from valtoryn_tooling import e3_report, eval_run  # noqa: E402
 from valtoryn_tooling._common import sha256_hex  # noqa: E402
 
 SCHEMA_PATH = ROOT / "schemas" / "e3-campaign.schema.json"
@@ -208,24 +208,46 @@ def _check_log(path: Path, condition: dict) -> tuple[list[dict], list[str]]:
     if not samples:
         return [], [f"{condition['id']}: {path} is empty"]
 
+    has_floor = False
+    has_payload = False
+    max_cmd_speed: float | None = None
     for i, sample in enumerate(samples, 1):
         if sample.get("synthetic") is True:
             return [], [
                 f"{condition['id']}: {path} contains synthetic records (line {i}); "
                 "generated logs are E0/E1 fixtures and cannot be E3"
             ]
-        if "floor" in sample and str(sample["floor"]) != str(condition["floor"]):
-            problems.append(
-                f"{condition['id']}: {path} line {i} floor={sample['floor']!r} "
-                f"but the condition says {condition['floor']!r}"
-            )
-        if "payload_kg" in sample and not math.isclose(
-            float(sample["payload_kg"]), float(condition["payload_kg"]), abs_tol=1e-6
-        ):
-            problems.append(
-                f"{condition['id']}: {path} line {i} payload_kg={sample['payload_kg']} "
-                f"but the condition says {condition['payload_kg']}"
-            )
+        if "floor" in sample:
+            has_floor = True
+            if str(sample["floor"]) != str(condition["floor"]):
+                problems.append(
+                    f"{condition['id']}: {path} line {i} floor={sample['floor']!r} "
+                    f"but the condition says {condition['floor']!r}"
+                )
+        if "payload_kg" in sample:
+            has_payload = True
+            if not math.isclose(
+                float(sample["payload_kg"]), float(condition["payload_kg"]), abs_tol=1e-6
+            ):
+                problems.append(
+                    f"{condition['id']}: {path} line {i} payload_kg={sample['payload_kg']} "
+                    f"but the condition says {condition['payload_kg']}"
+                )
+        if "cmd_vx" in sample and isinstance(sample["cmd_vx"], (int, float)) and not isinstance(sample["cmd_vx"], bool):
+            spd = abs(float(sample["cmd_vx"]))
+            if math.isfinite(spd):
+                max_cmd_speed = spd if max_cmd_speed is None else max(max_cmd_speed, spd)
+
+    if not has_floor:
+        problems.append(f"{condition['id']}: {path} has no 'floor' labels to verify condition")
+    if not has_payload:
+        problems.append(f"{condition['id']}: {path} has no 'payload_kg' labels to verify condition")
+    target_speed = float(condition["speed_mps"])
+    if max_cmd_speed is not None and max_cmd_speed + 1e-6 < 0.9 * target_speed:
+        problems.append(
+            f"{condition['id']}: {path} max commanded |cmd_vx|={max_cmd_speed:g} m/s "
+            f"does not reach declared speed_mps={target_speed:g} m/s"
+        )
 
     times = [sample.get("t") for sample in samples]
     if any(not isinstance(t, (int, float)) or isinstance(t, bool) for t in times):
@@ -436,6 +458,13 @@ def evaluate(
         lines.append("no registry metric matched the campaign metrics; nothing was scored")
         return report, 2, lines
     faults = [f for f in report["fault_injection"] if isinstance(f, dict)]
+    if min_runs < e3_report.MIN_REPEATS:
+        report["status"] = "incomplete"
+        lines.append(
+            f"--min-runs {min_runs} is below the required E3 floor {e3_report.MIN_REPEATS}; "
+            "cannot emit a pass report (VS-1)"
+        )
+        return report, 2, lines
     if not faults or any(f.get("result") != "pass" for f in faults):
         report["status"] = "incomplete"
         lines.append(
