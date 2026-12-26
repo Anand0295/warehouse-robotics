@@ -26,6 +26,7 @@ NO_ROUTE = "NO_ROUTE"
 ROBOT_LOW_BATTERY = "LOW_BATTERY"
 ROBOT_UNAVAILABLE = "UNAVAILABLE"
 ROBOT_OFFLINE = "OFFLINE"
+ROBOT_PAUSED = "PAUSED"
 ROBOT_MISSING_CAPABILITY = "MISSING_CAPABILITY"
 ROBOT_UNVERIFIED_CAPABILITY = "UNVERIFIED_CAPABILITY"
 
@@ -112,6 +113,7 @@ def select_robot(
     recovering: Iterable[str] = (),
     offline: Iterable[str] = (),
     occupied_nodes: dict[str, str] | None = None,
+    paused: Iterable[str] = (),
 ) -> Assignment | Rejection:
     """Pick the closest eligible robot, or explain why dispatch must deny.
 
@@ -145,6 +147,7 @@ def select_robot(
         )
 
     offline_robots = set(offline)
+    paused_robots = set(paused)
     reasons: list[str] = []
     retryable = False
     best: tuple[float, str, Assignment] | None = None
@@ -180,6 +183,11 @@ def select_robot(
             # not be told about the route it would hold reservations for.
             # Connectivity can return, so the denial is retryable.
             reasons.append(f"{robot_id}: {ROBOT_OFFLINE}")
+            retryable = True
+            continue
+        if robot_id in paused_robots:
+            # Paused robots hold their place and must not start new orders (#278).
+            reasons.append(f"{robot_id}: {ROBOT_PAUSED}")
             retryable = True
             continue
         if not robot.available:
