@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 from .api_common import (
     ROBOT_NOT_FOUND,
     ApiError,
+    _bool_value,
     _float_value,
     _int_value,
     _optional_id,
@@ -38,7 +39,7 @@ class V2RoutesMixin(_Host):
         return self.service.twin.reset_simulation(robot_count=count)
 
     def post_v2_auto_assign(self, match, body, query) -> dict[str, Any]:
-        self.service.twin.auto_assign = bool(body.get("enabled", True))
+        self.service.twin.auto_assign = _bool_value(body.get("enabled", True), "enabled")
         return {"auto_assign": self.service.twin.auto_assign}
 
     def post_v2_robot_add(self, match, body, query) -> dict[str, Any]:
@@ -60,9 +61,11 @@ class V2RoutesMixin(_Host):
             raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
 
     def post_v2_robot_estop(self, match, body, query) -> dict[str, Any]:
+        """Stop one robot (the default), or release it with an explicit ``"active": false``."""
         rid = self._param(match, "robot_id")
+        active = _bool_value(body.get("active", True), "active")
         try:
-            return self.service.twin.set_robot_estop(rid, bool(body.get("active", True)))
+            return self.service.twin.set_robot_estop(rid, active)
         except KeyError as exc:
             raise ApiError(404, ROBOT_NOT_FOUND, str(exc)) from exc
 
@@ -73,6 +76,8 @@ class V2RoutesMixin(_Host):
         return self.service.twin.release_estop()
 
     def post_v2_task_create(self, match, body, query) -> tuple[int, dict[str, Any]]:
+        # Without the field the fleet's auto-assign setting decides, which is not the same as false.
+        auto_dispatch = _bool_value(body["auto_dispatch"], "auto_dispatch") if "auto_dispatch" in body else None
         try:
             order = self.service.twin.create_v2_task(
                 pickup_node=str(body["pickup_node"]),
@@ -81,7 +86,7 @@ class V2RoutesMixin(_Host):
                 robot_id=_optional_text(body.get("robot_id"), "robot_id"),
                 sku=_optional_text(body.get("sku"), "sku"),
                 task_type=str(body.get("task_type") or "move_pallet"),
-                auto_dispatch=body.get("auto_dispatch"),
+                auto_dispatch=auto_dispatch,
             )
             return 201, {"order": order}
         except (KeyError, ValueError) as exc:
