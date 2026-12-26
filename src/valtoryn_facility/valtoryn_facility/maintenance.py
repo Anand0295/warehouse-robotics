@@ -172,6 +172,11 @@ class MaintenanceManager:
             self.scheduled.append(job)
             return job
 
+    def remove_robot(self, robot_id: str) -> None:
+        """Forget the health profile of a robot that left the fleet; its history stays."""
+        with self._lock:
+            self.profiles.pop(robot_id, None)
+
     def is_in_maintenance(self, robot_id: str) -> bool:
         with self._lock:
             p = self.profiles.get(robot_id)

@@ -26,6 +26,7 @@ class V2MaintenanceLifecycleTests(ScopeTestBase):
         self.assertEqual(status, 200, fault_payload)
         history_before = list(self.twin.maintenance.history)
         profile_before = self.twin.maintenance.ensure_robot(self.rid).to_dict()
+        self.assertIn("motor_overtemp", profile_before["active_faults"])
 
         status, payload = self.request(
             "POST",
@@ -141,6 +142,27 @@ class V2MaintenanceLifecycleTests(ScopeTestBase):
 
         status, _ = self.request("POST", "/v2/estop/release", {}, headers=self.headers)
         self.assertEqual(status, 200)
+        self.assertIn(self.rid, self.coord.paused)
+
+    def test_robot_added_again_after_removal_in_maintenance_starts_clean(self) -> None:
+        status, _ = self.request(
+            "POST",
+            f"/v2/maintenance/{self.rid}/start",
+            {},
+            headers=self.headers,
+        )
+        self.assertEqual(status, 200)
+        self.twin.remove_v2_robot(self.rid)
+        self.twin.add_v2_robot(robot_id=self.rid)
+        self.assertFalse(self.twin.maintenance.is_in_maintenance(self.rid))
+
+        status, payload = self.request(
+            "POST",
+            f"/v2/maintenance/{self.rid}/start",
+            {},
+            headers=self.headers,
+        )
+        self.assertEqual(status, 200, payload)
         self.assertIn(self.rid, self.coord.paused)
 
 
