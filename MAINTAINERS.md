@@ -34,6 +34,17 @@ author of every individual file.
 
 Several merges can share one documentation change.
 
+### Operational review and status-doc ownership
+
+| Artifact / cadence | Owner | Required review / trigger |
+|---|---|---|
+| `CHANGELOG.md`, `ROADMAP.md`, `IMPLEMENTATION_STATUS.md` | Project maintainers (Ram Bhogesara, Pandit Bhavik) | Every behavior/evidence change, regression, or claim narrowing |
+| Validated-configurations & interoperability matrix | Project maintainers | Passing promoted calibration/simulation record or downgrade after incident |
+| `config/safety/l0-l4-mapping.yaml`, `hazard-log.yaml`, `SAFETY_DISCLAIMER.md` | Project maintainers (technical accuracy); qualified independent assessor (for `L4` only) | Any safety-adjacent code change, hardware addition, or external assessment |
+| `config/field_ops/regression-catalog.yaml` & CI checks | Project maintainers | Every `SEV-1`/`SEV-2` incident, near-miss, or resolved audit issue |
+| Calibration artifacts (`check_field_ops.py --check-calibration`) | Project maintainers | Per field campaign / post-maintenance; never auto-promoted from `E0`/`E1` |
+| Incident records & 5-yr / 10-yr audit retention | Site operator (capture) + maintainers (triage/archive) + safety owner (`SEV-1` clearance) | Every `SEV-1`/`SEV-2`/`SEV-3` event |
+
 ## Copyright and authorship
 
 The project records Valtoryn, Ram Bhogesara, and Pandit Bhavik as the copyright

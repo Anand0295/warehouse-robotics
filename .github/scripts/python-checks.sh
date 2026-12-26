@@ -80,6 +80,8 @@ check "Fleet SLO definitions schema" \
   python tools/check_slo.py config/slos/fleet-slos.yaml --validate-only
 check "Safety L0-L4 mapping, hazard log, and fail-closed stubs" \
   python tools/check_safety_track.py --validate-only
+check "Field-ops templates, regression catalog, and schemas" \
+  python tools/check_field_ops.py --validate-only
 check "Multi-site configuration schema and isolation" \
   python tools/gen_multi_site.py config/sites/multi-site-demo.yaml --validate-only
 check "Fleet-scale, contention, charging, and degraded checks (E1 sim)" \
