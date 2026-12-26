@@ -287,6 +287,33 @@ parameters:
         self.assertTrue(errors)
         self.assertIn("invalid YAML", errors[0])
 
+    def test_unreadable_utf8_returns_error(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "bad-utf8.yaml"
+            p.write_bytes(b"\x80\x81\xff")
+            errors = check_params.check(p)
+        self.assertTrue(errors)
+        self.assertIn("cannot read", errors[0])
+
+    def test_main_unreadable_utf8_writes_error_to_stderr(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "bad-utf8.yaml"
+            p.write_bytes(b"\x80\x81\xff")
+            out = io.StringIO()
+            err = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = check_params.main([str(p)])
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("ERROR: cannot read", err.getvalue())
+
+    def test_check_missing_file_returns_error(self):
+        with tempfile.TemporaryDirectory() as td:
+            missing = Path(td) / "does-not-exist.yaml"
+            errors = check_params.check(missing)
+        self.assertTrue(errors)
+        self.assertIn("cannot read", errors[0])
+
     def test_main_invalid_yaml_writes_error_to_stderr(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "broken.yaml"

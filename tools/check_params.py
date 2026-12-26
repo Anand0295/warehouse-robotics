@@ -20,7 +20,11 @@ DEFAULT_PATH = ROOT / "config" / "parameters" / "ref-amr-diff-v1.yaml"
 def check(path: Path) -> list[str]:
     errors: list[str] = []
     try:
-        doc = yaml.safe_load(path.read_text())
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return [f"cannot read {path}: {exc}"]
+    try:
+        doc = yaml.safe_load(text)
     except yaml.YAMLError as exc:
         return [f"invalid YAML in {path}: {exc}"]
     try:
