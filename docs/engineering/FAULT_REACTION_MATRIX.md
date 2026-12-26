@@ -39,7 +39,14 @@ These are the fault classes a real robot needs a defined reaction for. The repos
 | 20 | Localisation loss / large pose uncertainty during motion | Nav2 and behaviour tree recovery | **[UNRESOLVED]** no velocity limiting or stop tied to localisation quality |
 | 21 | Payload shift or drop | Payload module and mission logic | **[UNRESOLVED]** docking and payload nodes are fail-closed stubs |
 
-## 3. How to use this table
+## 3. E4 site-pilot enforcement
+
+For E4 site-pilot readiness (`tools/site_pilot_readiness.py`, check `FRM-1`), every row in
+Section 2 represents a required hardware-level reaction that software alone cannot provide.
+While any Section 2 row remains `[UNRESOLVED]` or undefined, `site_pilot_readiness.py` fails
+closed and returns `decision: "BLOCKED"` (exit code 2).
+
+## 4. How to use this table
 
 1. Treat section 1 as *what the software does if the rest of the system behaves*, not as protection against hazards.
 2. For each row in section 2, a hazard analysis by a qualified person decides the reaction, the detecting component and the required reaction time; only then can an implementation row move to section 1, with its evidence tier recorded.
