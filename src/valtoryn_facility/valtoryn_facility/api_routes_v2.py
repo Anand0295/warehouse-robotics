@@ -120,8 +120,14 @@ class V2RoutesMixin(_Host):
         return {"obstacles": items, "count": len(items)}
 
     def post_v2_obstacle_add(self, match, body, query) -> tuple[int, dict[str, Any]]:
+        payload = dict(body)
+        payload["active"] = _bool_value(body.get("active", True), "active")
+        radius = _float_value(body.get("radius", 0.9), "radius")
+        if radius <= 0:
+            raise ApiError(400, "INVALID_REQUEST", "'radius' must be greater than 0")
+        payload["radius"] = radius
         try:
-            obs = self.service.twin.add_obstacle(body)
+            obs = self.service.twin.add_obstacle(payload)
             return 201, {"obstacle": obs}
         except ValueError as exc:
             raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
