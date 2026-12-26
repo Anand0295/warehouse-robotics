@@ -303,6 +303,8 @@ class V2RoutesMixin(_Host):
             return {"profile": self.service.twin.start_robot_maintenance(rid)}
         except KeyError as exc:
             raise ApiError(404, ROBOT_NOT_FOUND, str(exc)) from exc
+        except ValueError as exc:
+            raise ApiError(409, "MAINTENANCE_CONFLICT", str(exc)) from exc
 
     def post_v2_maintenance_complete(self, match, body, query) -> dict[str, Any]:
         rid = self._param(match, "robot_id")
@@ -310,6 +312,8 @@ class V2RoutesMixin(_Host):
             return {"profile": self.service.twin.complete_robot_maintenance(rid)}
         except KeyError as exc:
             raise ApiError(404, ROBOT_NOT_FOUND, str(exc)) from exc
+        except ValueError as exc:
+            raise ApiError(409, "MAINTENANCE_CONFLICT", str(exc)) from exc
 
     def get_v2_optimization(self, match, body, query) -> dict[str, Any]:
         return self.service.twin.optimization_report()

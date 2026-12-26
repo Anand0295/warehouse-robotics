@@ -172,9 +172,16 @@ class MaintenanceManager:
             self.scheduled.append(job)
             return job
 
+    def is_in_maintenance(self, robot_id: str) -> bool:
+        with self._lock:
+            p = self.profiles.get(robot_id)
+            return bool(p and p.in_maintenance)
+
     def start_maintenance(self, robot_id: str, sim_time: float) -> dict[str, Any]:
         with self._lock:
             p = self.ensure_robot(robot_id)
+            if p.in_maintenance:
+                raise ValueError(f"robot {robot_id!r} is already in maintenance")
             p.in_maintenance = True
             p.maintenance_started_at = round(sim_time, 2)
             self._seq += 1
@@ -193,6 +200,8 @@ class MaintenanceManager:
     def complete_maintenance(self, robot_id: str, sim_time: float) -> dict[str, Any]:
         with self._lock:
             p = self.ensure_robot(robot_id)
+            if not p.in_maintenance:
+                raise ValueError(f"robot {robot_id!r} is not in maintenance")
             p.in_maintenance = False
             p.maintenance_started_at = None
             p.last_service_at = round(sim_time, 2)
