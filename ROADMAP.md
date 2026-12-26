@@ -55,7 +55,7 @@ For a task that starts with a design, post a short outline in the issue. One per
 
 Milestone 1 comes first. Milestones 2 to 5 can run side by side. Milestone 6 needs 5 and an independent safety channel. There are no dates, because the project is run by volunteers.
 
-After that: a second chassis type that is not differential drive, module interfaces for payloads and sensors, and a site pilot. The architecture must not rule these out today, but nobody is building them yet.
+After that: a second chassis type that is not differential drive, module interfaces for payloads and sensors, and a site pilot. The architecture must not rule these out today, but nobody is building them yet. Post-pilot engineering specs (SLOs/hardening, Config A vs B generalization boundary, L0–L4 safety track, and multi-site blueprint) are documented as groundwork under `docs/engineering/`.
 
 ## Always welcome
 

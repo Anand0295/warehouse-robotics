@@ -76,6 +76,8 @@ check "E3 campaign manifest template" \
   python tools/e3_campaign.py config/e3/campaign-template.yaml --validate-only
 check "E4 readiness record template" \
   python tools/site_pilot_readiness.py config/e4/site-pilot-template.yaml --validate-only
+check "Fleet SLO definitions schema" \
+  python tools/check_slo.py config/slos/fleet-slos.yaml --validate-only
 check "Single-lane stall acceptance scenario (unit, simulated)" \
   python tools/single_lane_stall.py --out "$out/single_lane_stall_report.json"
 check "ROS interface and BT XML static checks" python tools/check_interfaces.py
