@@ -134,7 +134,7 @@ See [Facility and fleet layer](../architecture/FACILITY_AND_FLEET_LAYER.md).
 
 **Objective:** complete the physical drive, sensing, power, compute, and independent safety interfaces, then collect component-level evidence.
 
-**Software work present:** CiA 402 codec and virtual-drive model; software CiA 402 master, SocketCAN transport and bench harness (exercised only on the virtual bus); drive daemon and TCP protocol; C++ `ros2_control` daemon client; software HIL runner; parameter registry; safety-gate decision core, ROS adapter that keeps the three-way verdict, and a fail-closed velocity-gate consumer with a launch entry (issue #88).
+**Software work present:** CiA 402 codec and virtual-drive model; software CiA 402 master, SocketCAN transport and bench harness (exercised only on the virtual bus); supervised bench bring-up runbook with safety prerequisites and rollback; drive daemon and TCP protocol; C++ `ros2_control` daemon client; software HIL runner; parameter registry; safety-gate decision core, ROS adapter that keeps the three-way verdict, and a fail-closed velocity-gate consumer with a launch entry (issue #88).
 
 **Not yet achieved:** physical CAN bench validation, real IMU driver/Allan variance, physical safety-domain channel, real-drive HIL, and E2 component measurements. The physical CAN path stays blocked until the master, transport and bench harness have been run and recorded against a real drive (issue #18).
 
@@ -142,7 +142,7 @@ Tracked work: [#18](https://github.com/valtoryn/warehouse-robotics/issues/18), [
 
 ## Phase 6 — Physical validation and second variant
 
-**Software scope present:** a second dual-LiDAR robot variant configured without platform source changes; C3 identity-check tooling with simulation evidence labels; VDA-aligned vehicle factsheet export; E3 metric evaluation tooling; E4 site-pilot protocol and fail-closed site-vs-simulation evaluation tooling.
+**Software scope present:** a second dual-LiDAR robot variant configured without platform source changes; C3 identity-check tooling with simulation evidence labels; VDA-aligned vehicle factsheet export; E3 campaign plan, metric tooling, report schema/validator and envelope domain; E4 site-pilot protocol, readiness gate validated against the E3 report, and fail-closed site-vs-simulation evaluation with E3 envelope enforcement.
 
 **Not yet achieved:** physical E3 vehicle data, an executed E4 site pilot, measured F-dimension thresholds, site agreement, and the required safety-case inputs. Software tooling does not constitute site or physical evidence.
 

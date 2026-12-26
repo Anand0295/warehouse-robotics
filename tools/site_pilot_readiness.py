@@ -1,39 +1,17 @@
 #!/usr/bin/env python3
 """E4 site-pilot readiness gate (issue #22, SITE_PILOT.md SP-G1).
 
-``docs/engineering/SITE_PILOT.md`` says a pilot "does not start" if any of its
-six prerequisites is missing, and that E4 claims are limited to the validated
-domain. This tool makes SP-G1 executable: it checks the recorded prerequisites,
-validates the E3 campaign report against its schema (including measured data,
-freshness, and signature metadata), checks that site conditions fall inside the
-E3-validated envelope, and blocks when hardware fault reactions in
-``docs/engineering/FAULT_REACTION_MATRIX.md`` remain ``[UNRESOLVED]``.
+Checks recorded prerequisites (SP-1..SP-6), validates the E3 report with
+``tools/e3_report.py`` (schema, measured data, ground-truth calibration, repeat
+floor, passing MEASURED thresholds, fault-injection evidence), enforces E3
+freshness and signature metadata, verifies robot/variant match when declared,
+checks that site floors, payload, speed, aisle width, and floor/payload/speed
+combinations lie inside E3-validated conditions, and blocks when
+``docs/engineering/FAULT_REACTION_MATRIX.md`` lists ``[UNRESOLVED]`` hardware
+reactions.
 
-It cannot verify the safety case, the site agreement, or anything physical. It
-is software-side groundwork only: any real site pilot requires an independent
-safety controller, protective scanner, emergency stop, STO, risk assessment,
-and qualified conformity assessment. Behavior-tree docking and payload
-pick/drop nodes remain fail-closed stubs.
-
-Blocked (exit 2) when:
-
-* any of SP-1..SP-6 is missing or still a ``<placeholder>``;
-* the E3 report is absent, fails schema validation, is marked synthetic, is not
-  an ``e3_campaign`` report labelled ``E3``, or is not a ``pass``;
-* the E3 report is missing measured condition data, is stale (older than
-  ``--max-e3-age-days``, default 180 days), or is unsigned;
-* the site uses a floor the E3 campaign did not test, a payload/speed above the
-  E3-validated maximum, or a narrower aisle than E3 declared;
-* a provided ``site_survey_checklist`` has an incomplete item;
-* the fault-reaction matrix contains undefined / ``[UNRESOLVED]`` hardware
-  reactions required for pilot readiness.
-
-Exit status: 0 ready, 1 invalid record, 2 blocked.
-
-Usage::
-
-    python tools/site_pilot_readiness.py pilot.yaml --out generated/readiness.json
-    python tools/site_pilot_readiness.py config/e4/site-pilot-template.yaml --validate-only
+Software-side groundwork only: cannot verify the safety case, site agreement,
+or physical hardware. Exit status: 0 ready, 1 invalid record, 2 blocked.
 """
 
 from __future__ import annotations
@@ -48,9 +26,10 @@ from pathlib import Path
 
 import yaml
 
+from valtoryn_tooling import e3_report
+
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = ROOT / "schemas" / "site-pilot-conditions.schema.json"
-E3_REPORT_SCHEMA_PATH = ROOT / "schemas" / "e3-campaign-report.schema.json"
 DEFAULT_FAULT_MATRIX = ROOT / "docs" / "engineering" / "FAULT_REACTION_MATRIX.md"
 DEFAULT_MAX_E3_AGE_DAYS = 180
 
@@ -106,7 +85,6 @@ def _semantic_errors(record: dict) -> list[str]:
             errors.append("domain.floors contains duplicates")
         if any(not str(f).strip() for f in floors):
             errors.append("domain.floors contains an empty label")
-
     mix = record.get("task_mix")
     if isinstance(mix, list):
         classes = [str(item.get("class")) for item in mix if isinstance(item, dict)]
@@ -122,7 +100,7 @@ def validate_record(record: dict) -> list[str]:
         import jsonschema
     except ImportError:
         jsonschema = None
-    if jsonschema is not None:
+    if jsonschema is not None and SCHEMA_PATH.exists():
         schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
         validator = jsonschema.Draft202012Validator(schema)
         for err in sorted(validator.iter_errors(record), key=lambda e: list(e.path)):
@@ -132,29 +110,30 @@ def validate_record(record: dict) -> list[str]:
     return errors
 
 
-def validate_e3_report_schema(report: dict) -> list[str]:
-    """Validate an E3 campaign report against its JSON schema."""
-    errors: list[str] = []
-    try:
-        import jsonschema
-    except ImportError:
-        jsonschema = None
-    if jsonschema is not None and E3_REPORT_SCHEMA_PATH.exists():
-        schema = json.loads(E3_REPORT_SCHEMA_PATH.read_text(encoding="utf-8"))
-        validator = jsonschema.Draft202012Validator(schema)
-        for err in sorted(validator.iter_errors(report), key=lambda e: list(e.path)):
-            path = "/".join(str(p) for p in err.path) or "<root>"
-            errors.append(f"e3_schema: {path}: {err.message}")
-    else:
-        for field in ("tool", "evidence", "status", "domain", "conditions"):
-            if field not in report:
-                errors.append(f"e3_schema: missing required field {field!r}")
-    return errors
-
-
 def _is_placeholder(value) -> bool:
-    text = str(value or "").strip()
-    return not text or text.startswith("<") or "TEMPLATE" in text
+    return e3_report._is_placeholder(value)
+
+
+def _string_set(value) -> set[str]:
+    return {str(v) for v in value} if isinstance(value, list) else set()
+
+
+def _finite_number(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if math.isfinite(value) else None
+
+
+def _finite_numbers(value: object) -> list[float] | None:
+    if not isinstance(value, list):
+        return None
+    out: list[float] = []
+    for item in value:
+        num = _finite_number(item)
+        if num is None:
+            return None
+        out.append(num)
+    return out
 
 
 def _load_e3_report(path: Path) -> tuple[dict | None, str | None]:
@@ -179,9 +158,7 @@ def _parse_iso_utc(raw: object) -> datetime | None:
         dt = datetime.fromisoformat(text)
     except ValueError:
         return None
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
 
 
 def _has_valid_signature(report: dict) -> tuple[bool, str]:
@@ -208,7 +185,7 @@ def _has_measured_data(report: dict) -> tuple[bool, str]:
     conditions = report.get("conditions")
     if not isinstance(conditions, list) or not conditions:
         return False, "E3 report contains no measured conditions"
-    empty_conditions = []
+    empty = []
     for cond in conditions:
         if not isinstance(cond, dict):
             return False, "E3 report condition entry is not an object"
@@ -216,15 +193,11 @@ def _has_measured_data(report: dict) -> tuple[bool, str]:
         runs = cond.get("runs")
         metrics = cond.get("metrics")
         if not isinstance(runs, int) or isinstance(runs, bool) or runs < 1:
-            empty_conditions.append(f"{cid} (runs={runs!r})")
+            empty.append(f"{cid} (runs={runs!r})")
         elif not isinstance(metrics, dict) or not metrics:
-            empty_conditions.append(f"{cid} (empty metrics)")
-    if empty_conditions:
-        return (
-            False,
-            "E3 report is missing measured data for condition(s): "
-            + ", ".join(empty_conditions),
-        )
+            empty.append(f"{cid} (empty metrics)")
+    if empty:
+        return False, "E3 report is missing measured data for condition(s): " + ", ".join(empty)
     return True, f"E3 report contains measured data for {len(conditions)} condition(s)"
 
 
@@ -245,19 +218,33 @@ def check_fault_reaction_matrix(path: Path) -> tuple[bool, list[str]]:
         if in_section_2 and stripped.startswith("|"):
             cells = [c.strip() for c in stripped.strip("|").split("|")]
             if len(cells) >= 4 and cells[0].isdigit():
-                row_id = cells[0]
-                fault = cells[1]
-                status = cells[3]
-                if "UNRESOLVED" in status.upper() or "UNDEFINED" in status.upper():
-                    unresolved.append(f"#{row_id} {fault}")
+                if "UNRESOLVED" in cells[3].upper() or "UNDEFINED" in cells[3].upper():
+                    unresolved.append(f"#{cells[0]} {cells[1]}")
     return (not unresolved), unresolved
 
 
-def _finite_float(value: object) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    val = float(value)
-    return val if math.isfinite(val) else None
+def _uncovered_floors(
+    conditions: object, site_floors: set[str], site_payload: float, site_speed: float
+) -> list[str]:
+    if not isinstance(conditions, list):
+        return sorted(site_floors)
+    tuples: list[tuple[str, float, float]] = []
+    for cond in conditions:
+        if not isinstance(cond, dict):
+            continue
+        p = _finite_number(cond.get("payload_kg"))
+        s = _finite_number(cond.get("speed_mps"))
+        if p is not None and s is not None:
+            tuples.append((str(cond.get("floor")), p, s))
+    missing: list[str] = []
+    for floor in sorted(site_floors):
+        covered = any(
+            cf == floor and site_payload <= cp + 1e-9 and site_speed <= cs + 1e-9
+            for cf, cp, cs in tuples
+        )
+        if not covered:
+            missing.append(floor)
+    return missing
 
 
 def evaluate(
@@ -309,27 +296,24 @@ def evaluate(
                 "tool": e3.get("tool"),
                 "evidence": e3.get("evidence"),
                 "status": e3.get("status"),
+                "robot": e3.get("robot"),
+                "variant": e3.get("variant"),
                 "generated_at": e3.get("generated_at"),
                 "domain": e3.get("domain"),
             }
         )
-        schema_errors = validate_e3_report_schema(e3)
         type_ok = (
             e3.get("tool") == "e3_campaign"
             and e3.get("evidence") == "E3"
             and e3.get("synthetic") is not True
-            and not schema_errors
         )
-        if type_ok:
-            dom0_detail = "E3 report is a schema-valid e3_campaign report labelled E3"
-        elif schema_errors:
-            dom0_detail = "E3 report failed schema validation: " + "; ".join(schema_errors[:3])
-        else:
-            dom0_detail = (
-                f"unexpected report (tool={e3.get('tool')!r}, "
-                f"evidence={e3.get('evidence')!r}, synthetic={e3.get('synthetic')!r})"
-            )
-        add("DOM-0", type_ok, dom0_detail)
+        add(
+            "DOM-0",
+            type_ok,
+            "E3 report is an e3_campaign report labelled E3"
+            if type_ok
+            else f"unexpected report (tool={e3.get('tool')!r}, evidence={e3.get('evidence')!r})",
+        )
 
         status = e3.get("status")
         add(
@@ -341,8 +325,18 @@ def evaluate(
             "not an incomplete or unmeasured campaign",
         )
 
+        report_errors = e3_report.validate_report(e3)
         measured_ok, measured_detail = _has_measured_data(e3)
-        add("SP-2b", measured_ok, measured_detail)
+        sp2b_ok = not report_errors and measured_ok
+        if sp2b_ok:
+            sp2b_detail = "E3 report passes schema, evidence, and measured-data checks"
+        elif report_errors:
+            sp2b_detail = "E3 report is invalid: " + "; ".join(report_errors[:3])
+            if len(report_errors) > 3:
+                sp2b_detail += f" (+{len(report_errors) - 3} more)"
+        else:
+            sp2b_detail = measured_detail
+        add("SP-2b", sp2b_ok, sp2b_detail)
 
         gen_dt = _parse_iso_utc(e3.get("generated_at"))
         if gen_dt is None:
@@ -363,26 +357,35 @@ def evaluate(
         sig_ok, sig_detail = _has_valid_signature(e3)
         add("SP-2d", sig_ok, sig_detail)
 
+        if record.get("robot") or record.get("variant"):
+            mismatches = []
+            if record.get("robot") and e3.get("robot") != record.get("robot"):
+                mismatches.append(f"robot {e3.get('robot')!r} != {record.get('robot')!r}")
+            if record.get("variant") and e3.get("variant") != record.get("variant"):
+                mismatches.append(f"variant {e3.get('variant')!r} != {record.get('variant')!r}")
+            add(
+                "SP-2e",
+                not mismatches,
+                "E3 report matches pilot robot and variant"
+                if not mismatches
+                else "E3 report mismatch: " + ", ".join(mismatches),
+            )
+
         e3_domain = e3.get("domain") if isinstance(e3.get("domain"), dict) else {}
         site_domain = record.get("domain") or {}
-        e3_floors = {str(f) for f in (e3_domain.get("floors") or [])}
-        site_floors = {str(f) for f in (site_domain.get("floors") or [])}
+        e3_floors = _string_set(e3_domain.get("floors"))
+        site_floors = _string_set(site_domain.get("floors"))
         untested = sorted(site_floors - e3_floors)
         add(
             "DOM-1",
             bool(e3_floors) and not untested,
             "site floors are inside the E3 domain"
-            if (e3_floors and not untested)
-            else (
-                "E3 report records no floor types"
-                if not e3_floors
-                else f"site floor(s) not validated at E3: {', '.join(untested)}"
-            ),
+            if e3_floors and not untested
+            else f"site floor(s) not validated at E3: {', '.join(untested) or '<none recorded>'}",
         )
 
-        raw_payloads = e3_domain.get("payloads_kg") or []
-        e3_payloads = [v for p in raw_payloads if (v := _finite_float(p)) is not None]
-        site_payload = _finite_float(site_domain.get("max_payload_kg"))
+        e3_payloads = _finite_numbers(e3_domain.get("payloads_kg"))
+        site_payload = _finite_number(site_domain.get("max_payload_kg"))
         if not e3_payloads:
             add("DOM-2", False, "E3 report records no payload levels")
         elif site_payload is None or site_payload < 0:
@@ -397,9 +400,8 @@ def evaluate(
                 else f"site payload {site_payload:g} kg exceeds the E3-validated maximum {max_p:g} kg",
             )
 
-        raw_speeds = e3_domain.get("speeds_mps") or []
-        e3_speeds = [v for s in raw_speeds if (v := _finite_float(s)) is not None]
-        site_speed = _finite_float(site_domain.get("max_speed_mps"))
+        e3_speeds = _finite_numbers(e3_domain.get("speeds_mps"))
+        site_speed = _finite_number(site_domain.get("max_speed_mps"))
         if not e3_speeds:
             add("DOM-3", False, "E3 report records no speed points")
         elif site_speed is None or site_speed <= 0:
@@ -414,8 +416,8 @@ def evaluate(
                 else f"site speed {site_speed:g} m/s exceeds the E3-validated maximum {max_s:g} m/s",
             )
 
-        e3_aisle = _finite_float(e3_domain.get("min_aisle_width_m"))
-        site_aisle = _finite_float(site_domain.get("min_aisle_width_m"))
+        e3_aisle = _finite_number(e3_domain.get("min_aisle_width_m"))
+        site_aisle = _finite_number(site_domain.get("min_aisle_width_m"))
         if e3_aisle is not None and site_aisle is not None:
             add(
                 "DOM-4",
@@ -423,6 +425,16 @@ def evaluate(
                 f"site aisle {site_aisle:g} m >= E3 minimum {e3_aisle:g} m"
                 if site_aisle >= e3_aisle
                 else f"site aisle {site_aisle:g} m is narrower than E3 minimum {e3_aisle:g} m",
+            )
+
+        if site_floors and site_payload is not None and site_speed is not None:
+            uncovered = _uncovered_floors(e3.get("conditions"), site_floors, site_payload, site_speed)
+            add(
+                "DOM-5",
+                not uncovered,
+                "E3 conditions cover requested floor/payload/speed combinations"
+                if not uncovered
+                else "untested floor/payload/speed combination for floor(s): " + ", ".join(uncovered),
             )
 
     if fault_matrix_path is not None:
@@ -464,11 +476,7 @@ def evaluate(
         "warnings": warnings,
         "e3": e3_summary,
         "domain": record.get("domain"),
-        "task_mix": {
-            "classes": classes,
-            "missions": missions,
-            "min_repeats": repeats,
-        },
+        "task_mix": {"classes": classes, "missions": missions, "min_repeats": repeats},
         "evidence_labels": {
             "engineering_ladder": "E0-E4",
             "safety_ladder": "L0-L4",
@@ -500,11 +508,7 @@ def main(argv: list[str] | None = None) -> int:
         default=DEFAULT_FAULT_MATRIX,
         help="path to FAULT_REACTION_MATRIX.md (default docs/engineering/FAULT_REACTION_MATRIX.md)",
     )
-    parser.add_argument(
-        "--validate-only",
-        action="store_true",
-        help="validate the record structure and stop",
-    )
+    parser.add_argument("--validate-only", action="store_true", help="validate record structure and stop")
     args = parser.parse_args(argv)
 
     record = load_record(args.record)
