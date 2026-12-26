@@ -78,6 +78,10 @@ check "E4 readiness record template" \
   python tools/site_pilot_readiness.py config/e4/site-pilot-template.yaml --validate-only
 check "Fleet SLO definitions schema" \
   python tools/check_slo.py config/slos/fleet-slos.yaml --validate-only
+check "Multi-site configuration schema and isolation" \
+  python tools/gen_multi_site.py config/sites/multi-site-demo.yaml --validate-only
+check "Fleet-scale, contention, charging, and degraded checks (E1 sim)" \
+  python tools/run_fleet_scale_check.py --fleet-sizes 6,12 --out "$out/fleet_scale_report.json"
 check "Single-lane stall acceptance scenario (unit, simulated)" \
   python tools/single_lane_stall.py --out "$out/single_lane_stall_report.json"
 check "ROS interface and BT XML static checks" python tools/check_interfaces.py

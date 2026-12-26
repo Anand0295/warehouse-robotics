@@ -190,6 +190,7 @@ class OrderFlowMixin(_Host):
                 ),
                 offline=self.offline,
                 occupied_nodes=occupied,
+                paused=self.paused,
             )
             if isinstance(assignment, Rejection):
                 if assignment.retryable:

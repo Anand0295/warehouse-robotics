@@ -513,11 +513,10 @@ class FacilityMap:
         blocked_edge_ids = set(blocked_edges)
         if start in blocked or goal in blocked:
             return RouteSearch(None, 0, 0.0)
-
+        zone_state = self._zone_state()  # snapshot once; avoids O(E+Z) signature per edge
+        use_fast = getattr(self.is_traversable, "__func__", None) is _ORIG_TRAV and getattr(self.effective_speed, "__func__", None) is _ORIG_SPEED
         start_h = heuristic(start) if heuristic is not None else 0.0
-        cost_to: dict[str, float] = {start: 0.0}  # includes penalties
-        time_to: dict[str, float] = {start: 0.0}  # travel time only
-        penalty_to: dict[str, float] = {start: 0.0}
+        cost_to, time_to, penalty_to = {start: 0.0}, {start: 0.0}, {start: 0.0}
         prev: dict[str, tuple[str, str]] = {}
         closed: set[str] = set()
         # (priority, cost so far, node): equal priorities fall back to the node id
@@ -536,9 +535,9 @@ class FacilityMap:
             for neighbour, edge in self.links(node):
                 if neighbour in blocked or edge.id in blocked_edge_ids:
                     continue
-                if not self.is_traversable(edge):
+                if not (zone_state.traversable.get(edge.id, True) if use_fast else self.is_traversable(edge)):
                     continue
-                speed = self.effective_speed(edge)
+                speed = zone_state.speed.get(edge.id, 0.0) if use_fast else self.effective_speed(edge)
                 if speed <= 0:
                     continue
                 travel = self.edge_length(edge) / speed
@@ -691,12 +690,10 @@ class FacilityMap:
         return set(self.nodes) - seen
 
 
+_ORIG_TRAV, _ORIG_SPEED = FacilityMap.is_traversable, FacilityMap.effective_speed
+
 def _pose(data: dict[str, Any]) -> Pose2D:
-    return Pose2D(
-        x=float(data.get("x", 0.0)),
-        y=float(data.get("y", 0.0)),
-        theta=float(data.get("theta", 0.0)),
-    )
+    return Pose2D(x=float(data.get("x", 0.0)), y=float(data.get("y", 0.0)), theta=float(data.get("theta", 0.0)))
 
 
 def schema_errors(document: dict[str, Any], schema: dict[str, Any] | None = None) -> list[str]:
