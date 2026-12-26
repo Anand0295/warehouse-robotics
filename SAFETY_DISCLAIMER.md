@@ -18,6 +18,10 @@ The drive layer can talk to a real CAN bus (SocketCAN / CiA 402). Running it on 
 - ROS must not command the independent safety domain. Protective functions, emergency-stop circuits, scanner safety outputs, STO, brakes, and battery management must be implemented and validated independently.
 - Docking and payload pick/drop nodes are non-functional stubs that fail closed.
 
+## Safety certification track (L0–L4)
+
+No certified safety function exists in this repository today. All safety-gate software sits at **L0** (simulation/unit-test groundwork) at most; **L1–L4** evidence requires independent certified hardware, physical fault-injection and stopping tests, a formal risk assessment, and external qualified conformity assessment (never self-certification). See [`docs/engineering/SAFETY_CERTIFICATION_TRACK.md`](docs/engineering/SAFETY_CERTIFICATION_TRACK.md) and [`config/safety/l0-l4-mapping.yaml`](config/safety/l0-l4-mapping.yaml).
+
 ## Your responsibility
 
 If you run this code on physical hardware, you take full responsibility for safety. You must perform a documented risk assessment, use suitable safety-rated hardware, validate physically, and obtain any required conformity assessment under the regulations of your jurisdiction.
