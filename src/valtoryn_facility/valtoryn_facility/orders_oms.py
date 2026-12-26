@@ -14,6 +14,17 @@ from typing import Any
 PRIORITY_MAP = {"LOW": 0, "NORMAL": 1, "HIGH": 2, "URGENT": 3}
 
 
+def normalize_priority(priority: Any) -> str:
+    """Validate and normalize an order priority name against ``PRIORITY_MAP``."""
+    allowed = ", ".join(PRIORITY_MAP)
+    if not isinstance(priority, str):
+        raise ValueError(f"priority must be a string (allowed: {allowed})")
+    prio = priority.strip().upper()
+    if prio not in PRIORITY_MAP:
+        raise ValueError(f"unknown priority {priority!r} (allowed: {allowed})")
+    return prio
+
+
 @dataclass
 class OrderLineItem:
     sku: str
@@ -77,9 +88,7 @@ class OrderManagementSystem:
         sim_time: float,
         notes: str = "",
     ) -> CustomerOrder:
-        prio = priority.strip().upper()
-        if prio not in PRIORITY_MAP:
-            prio = "NORMAL"
+        prio = normalize_priority(priority)
         if not items:
             raise ValueError("customer order must contain at least one item")
         with self._lock:
