@@ -205,7 +205,7 @@ All endpoints are served under `/api/v1/v2`:
 | `POST` | `/api/v1/v2/auto-assign` | Toggle automatic task assignment (`{"enabled": true|false}`) |
 | `POST` | `/api/v1/v2/robots/add` | Add a robot (up to 30). Optional `robot_id`: 1 to 64 letters, digits or `. _ : -`, starting with a letter or digit |
 | `POST` | `/api/v1/v2/robots/remove` | Remove an idle or specified robot |
-| `POST` | `/api/v1/v2/robots/{id}/estop` | Engage or clear per-robot emergency stop |
+| `POST` | `/api/v1/v2/robots/{id}/estop` | Engage or clear per-robot emergency stop. Only `"active": false` clears it; values that are not `true` or `false` get 400 |
 | `POST` | `/api/v1/v2/estop` / `/estop/release` | Global fleet emergency stop and safe resume |
 | `POST` | `/api/v1/v2/tasks` | Create a SKU-linked task with priority and optional manual robot assignment |
 | `POST` | `/api/v1/v2/tasks/generate` | Generate a batch of mixed-priority SKU tasks |
