@@ -40,7 +40,7 @@ import math
 import re
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeGuard
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = ROOT / "schemas" / "e3-report.schema.json"
@@ -73,7 +73,7 @@ def _is_placeholder(value: Any) -> bool:
     return bool(re.fullmatch(r"(tbd|todo|tba|unknown|placeholder|xxx)[\s:_-]*.*", lower))
 
 
-def _is_finite_number(value: Any) -> bool:
+def _is_finite_number(value: Any) -> TypeGuard[int | float]:
     return (
         isinstance(value, (int, float))
         and not isinstance(value, bool)
@@ -347,7 +347,7 @@ def _semantic_errors(report: dict[str, Any]) -> list[str]:
         for cond in conditions:
             if not isinstance(cond, dict):
                 continue
-            cid = cond.get("id")
+            cid = str(cond.get("id"))
             if isinstance(cond.get("runs"), int) and cond["runs"] < MIN_REPEATS:
                 errors.append(
                     f"{cid}: {cond['runs']} repeat(s); a pass needs at least {MIN_REPEATS} (VS-1)"
