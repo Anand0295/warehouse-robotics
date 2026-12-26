@@ -6,6 +6,17 @@ Thank you for considering a contribution to Valtoryn Warehouse Robotics. Contrib
 
 Bug reports, fixes, tests, reports of wrong documentation, measurements and hardware validation are all welcome. [ROADMAP.md](ROADMAP.md) lists where help is most useful right now, what the maintainers are handling themselves, and what is on hold. New features are paused while the project reduces its quality debt, so for anything larger than a fix, start a [discussion](https://github.com/valtoryn/warehouse-robotics/discussions) or an issue before you write code. Questions go to [SUPPORT.md](SUPPORT.md).
 
+## Report a problem
+
+You do not need a fix to help. A report is useful when someone else can repeat it:
+
+1. Try it on the latest `main`, and search the [issues](https://github.com/valtoryn/warehouse-robotics/issues?q=is%3Aissue), open and closed.
+2. Describe one problem per issue. Give the exact command or request, what happened and what you expected. Name the file if you know it.
+3. Say what would show that it is fixed, for example an answer with status 400 in place of 500.
+4. If you found it by reading the code and did not run it, say so. If an AI tool found it, repeat the steps yourself before you report it.
+
+[#402](https://github.com/valtoryn/warehouse-robotics/issues/402) is an example. Say in the issue if you want to fix it yourself. Report a suspected security problem privately, as described in [SECURITY.md](SECURITY.md).
+
 ## Your first contribution
 
 1. Fork the repository on GitHub and clone your fork.
