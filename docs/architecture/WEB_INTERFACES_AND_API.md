@@ -212,7 +212,7 @@ All endpoints are served under `/api/v1/v2`:
 | `POST` | `/api/v1/v2/tasks/clear` | Cancel all pending tasks |
 | `POST` | `/api/v1/v2/routing/algorithm` | Switch active planner (`astar`, `dijkstra`, `congestion_astar`) |
 | `POST` | `/api/v1/v2/routing/compare` | Benchmark all 3 pathfinding algorithms on any `(start, goal)` pair |
-| `GET/POST/DELETE` | `/api/v1/v2/obstacles` (`/{id}`) | List, inject, or remove runtime dynamic obstacles |
+| `GET/POST/DELETE` | `/api/v1/v2/obstacles` (`/{id}`) | List, inject, or remove runtime dynamic obstacles. 400 if `active` is not `true` or `false`, or `radius` is not a number above 0 |
 | `GET` | `/api/v1/v2/inventory` | Query SKU catalog, search/low-stock filter, alerts, and movements |
 | `POST` | `/api/v1/v2/inventory/items` | Register a new SKU. `sku` is required text, and `location_node` must be a node of the facility. An existing SKU is overwritten ([#291](https://github.com/valtoryn/warehouse-robotics/issues/291)) |
 | `POST` | `/api/v1/v2/inventory/replenish` | Replenish SKU stock and record ledger entry. 400 for a missing `sku`, 404 for an unknown one |
