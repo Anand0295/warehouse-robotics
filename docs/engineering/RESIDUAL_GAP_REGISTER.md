@@ -27,7 +27,8 @@
 | `GAP-18` | Multi-host coordinator HA, database persistence, secret rotation, physical multi-site deploy | `FLEET_SCALE_AND_MULTI_SITE.md` | `future_work` | Yes | Distributed architecture ADR & staging environment |
 | `GAP-19` | Formal ISO 12100/3691-4/13849-1 risk assessment, licensed standards & `L4` notified-body review | `SAF-PROC-01` | `external_assessment` | Yes | Licensed standards, completed hazard log, accredited lab / notified body |
 | `GAP-20` | Certified traction battery/BMS pack (`IEC 62619`, `UN 38.3`) & charging interlock | `SAF-HW-05` | `hardware` | Yes | Vendor pack certificates, hardware BMS integration |
-| `GAP-21` | Physical docking and payload pick/drop mechanisms (currently fail-closed stubs) | `SAF-BT-01`, `SAF-BT-02` | `hardware` | Yes | Actuator, retention sensors, charger interlock, `L1`–`L3` validation |
+| `GAP-21` | Physical docking and payload pick/drop mechanisms (currently fail-closed stubs; tracked by `check_ecosystem_cert.py --check-closure-gate`) | `SAF-BT-01`, `SAF-BT-02` | `hardware` | Yes | Actuator, retention sensors, charger interlock, HW fault reactions, E3 report, `L1`–`L3` validation |
+| `GAP-22` | Independent review and certification of ecosystem modules (first candidate `com.valtoryn.payload.tote_carrier_ref` stays `granted_level: none`) | `ECOSYSTEM_CERTIFICATION_PROGRAM.md` | `external_assessment` | Yes | Independent reviewer distinct from author + checksummed `E1`–`E3` artifacts |
 
 ## 2. Explicit out-of-scope statement for `v1.0` software baseline
 

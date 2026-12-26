@@ -81,6 +81,23 @@ matrix:
       physical_e3_e4_validation: {status: "untested", evidence: "NONE", artifact: "docs/engineering/SITE_PILOT.md"}
       safety_evidence: {status: "untested", evidence: "NONE", artifact: "config/safety/l0-l4-mapping.yaml", note: "Unvalidated passive deck; no actuator or retention sensor"}
 
+  - subject: "module:com.valtoryn.payload.tote_carrier_ref"
+    kind: "module_manifest"
+    cells:
+      config_schema_c1_c2: {status: "tested", evidence: "E0", artifact: "tools/check_ecosystem_cert.py"}
+      urdf_generation_mock_gazebo_physical: {status: "untested", evidence: "NONE", artifact: "modules/com.valtoryn.payload.tote_carrier_ref/manifest.yaml", note: "Example candidate submission; pending independent review"}
+      launch_and_nav2_params_generation: {status: "untested", evidence: "NONE", artifact: "modules/com.valtoryn.payload.tote_carrier_ref/manifest.yaml"}
+      gazebo_single_robot_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/ECOSYSTEM_CERTIFICATION_PROGRAM.md"}
+      gazebo_multi_robot_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/ECOSYSTEM_CERTIFICATION_PROGRAM.md"}
+      multi_site_config_partition: {status: "untested", evidence: "NONE", artifact: "tools/gen_multi_site.py"}
+      multi_site_physical_deploy: {status: "untested", evidence: "NONE", artifact: "docs/engineering/FLEET_SCALE_AND_MULTI_SITE.md"}
+      software_fleet_scale_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/FLEET_SCALE_AND_MULTI_SITE.md"}
+      vda5050_mosquitto_broker: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      vda5050_live_fleet_master: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      cia402_physical_can_bench: {status: "untested", evidence: "NONE", artifact: "docs/engineering/CAN_BENCH_VALIDATION.md"}
+      physical_e3_e4_validation: {status: "untested", evidence: "NONE", artifact: "docs/engineering/SITE_PILOT.md"}
+      safety_evidence: {status: "untested", evidence: "NONE", artifact: "config/safety/l0-l4-mapping.yaml", note: "Example passive carrier candidate; not self-certified"}
+
   - subject: "module:com.valtoryn.chassis.differential"
     kind: "module_manifest"
     cells:

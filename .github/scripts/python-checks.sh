@@ -84,6 +84,8 @@ check "Field-ops templates, regression catalog, and schemas" \
   python tools/check_field_ops.py --validate-only
 check "Release hygiene and v1.0 evidence gate definitions" \
   python tools/check_release_readiness.py --validate-only
+check "Ecosystem certification conformance and fail-closed stubs" \
+  python tools/check_ecosystem_cert.py --validate-only
 check "Multi-site configuration schema and isolation" \
   python tools/gen_multi_site.py config/sites/multi-site-demo.yaml --validate-only
 check "Fleet-scale, contention, charging, and degraded checks (E1 sim)" \
