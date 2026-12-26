@@ -10,15 +10,22 @@ run before hardware exists.
 
 Input is two JSONL files, one JSON object per mission:
 
-    task_id     stable identifier for the mission (required)
-    source      "site" | "physical" for the site log,
-                "sim" | "simulated" | "simulation" for the simulation log
-    duration_s  mission wall-clock duration (s)
-    success     mission succeeded (bool)
-    wait_s      time the robot spent waiting for a lane/reservation (s, optional)
-    deadlocks   deadlock events observed during the mission (int, optional)
-    robot       robot identifier, part of the pairing key when present (optional)
-    run         0-based repeat index for this task/robot (int, optional, default 0)
+    task_id           stable identifier for the mission (required)
+    source            "site" | "physical" for the site log,
+                      "sim" | "simulated" | "simulation" for the simulation log
+    duration_s        mission wall-clock duration / cycle time (s)
+    success           mission succeeded (bool)
+    wait_s            time waiting for a lane/reservation (s, optional)
+    deadlocks         deadlock events observed during the mission (int, optional)
+    deviation_m       path/pose deviation during the mission (m, optional)
+    interventions     human intervention count during the mission (int, optional)
+    downtime_s        unplanned downtime during the mission (s, optional)
+    fault_recovery_s  time to recover from a fault (s, optional)
+    floor             floor label for envelope checking (str, optional)
+    payload_kg        payload mass for envelope checking (float, optional)
+    speed_mps         max commanded speed for envelope checking (float, optional)
+    robot             robot identifier, part of the pairing key when present (optional)
+    run               0-based repeat index for this task/robot (int, optional, default 0)
 
 Repeated runs are first-class: ``(task_id, robot, run)`` identifies one
 mission record, so the same task executed N times is represented as run
@@ -40,15 +47,10 @@ exits 2. Simulation evidence never substitutes for site evidence.
 KPIs carry n, mean, sample standard deviation and a 95% interval
 (1.96 * s / sqrt(n)); a KPI *matches* when the site and simulation intervals
 overlap. Missions present in both logs are additionally paired task by task,
-and the mean difference is reported with its own interval. The verdict takes
-both into account: interval overlap alone is not enough, because wide
-simulation intervals can hide a difference that is consistent across every
-paired task. A paired difference whose interval excludes zero makes the
-verdict divergent even when the marginal intervals overlap; a paired
-difference that cannot be estimated (one repeat per task) makes it
-insufficient data. Divergence is a pilot finding, not a reason to withhold
-the evidence label; thresholds stay an input from the F-dimension campaign
-(VS-1), never a default hidden in this tool.
+and the mean difference is reported with its own interval. Out-of-envelope
+records (when ``--e3-report`` supplies the validated domain) and statistically
+weak comparisons (small sample size, few paired groups, or wide confidence
+intervals) are explicitly flagged in the report.
 
 Usage::
 
@@ -71,6 +73,27 @@ EVIDENCE_LEVELS = ("E0", "E1", "E2", "E3", "E4")
 SITE_SOURCES = {"site", "physical"}
 SIM_SOURCES = {"sim", "simulated", "simulation"}
 REQUIRED_FIELDS = ("task_id", "source", "duration_s", "success")
+OPTIONAL_NUMERIC_FIELDS = (
+    "wait_s",
+    "deadlocks",
+    "deviation_m",
+    "interventions",
+    "downtime_s",
+    "fault_recovery_s",
+    "payload_kg",
+    "speed_mps",
+)
+KPI_DEFINITIONS = {
+    "throughput_missions_per_hr": "successful missions per hour of total logged duration",
+    "cycle_time_s": "wall-clock mission duration (mirrors duration_s)",
+    "deviation_m": "observed path or pose deviation from planned route (m)",
+    "interventions": "human intervention count per mission",
+    "availability": "(total_duration_s - total_downtime_s) / total_duration_s, clamped to [0, 1]",
+    "fault_recovery_s": "elapsed time from fault onset to resumed operation (s)",
+    "success": "mission completion success rate (0..1)",
+    "wait_s": "lane or reservation wait time per mission (s)",
+    "deadlocks": "deadlock events observed per mission",
+}
 
 
 def load_jsonl(path: str) -> list[dict]:
@@ -95,7 +118,7 @@ def load_jsonl(path: str) -> list[dict]:
             run = record["run"]
             if not isinstance(run, int) or isinstance(run, bool) or run < 0:
                 raise SystemExit(f"line {i}: run must be a non-negative integer")
-        for key in ("wait_s", "deadlocks"):
+        for key in OPTIONAL_NUMERIC_FIELDS:
             if key in record:
                 try:
                     record[key] = float(record[key])
@@ -137,13 +160,111 @@ def _kpi_values(records: list[dict]) -> dict[str, list[float]]:
         "success": [1.0 if r["success"] else 0.0 for r in records],
         "duration_s": [r["duration_s"] for r in records],
     }
-    waits = [r["wait_s"] for r in records if "wait_s" in r]
-    if waits:
-        values["wait_s"] = waits
-    deadlocks = [r["deadlocks"] for r in records if "deadlocks" in r]
-    if deadlocks:
-        values["deadlocks"] = deadlocks
+    for key in ("wait_s", "deadlocks", "deviation_m", "interventions", "fault_recovery_s"):
+        collected = [r[key] for r in records if key in r]
+        if collected:
+            values[key] = collected
     return values
+
+
+def _summary_kpis(records: list[dict]) -> dict[str, float | None]:
+    total_duration = sum(r["duration_s"] for r in records)
+    n_success = sum(1 for r in records if r["success"])
+    throughput = (3600.0 * n_success / total_duration) if total_duration > 0 else None
+    cycle_time = statistics.fmean(r["duration_s"] for r in records) if records else None
+    downtime_records = [r["downtime_s"] for r in records if "downtime_s" in r]
+    if downtime_records and total_duration > 0:
+        avail = (total_duration - sum(downtime_records)) / total_duration
+        availability: float | None = max(0.0, min(1.0, avail))
+    else:
+        availability = None
+    return {
+        "throughput_missions_per_hr": round(throughput, 6) if throughput is not None else None,
+        "cycle_time_s": round(cycle_time, 6) if cycle_time is not None else None,
+        "availability": round(availability, 6) if availability is not None else None,
+    }
+
+
+def _check_envelope(site: list[dict], e3_domain: dict | None) -> dict:
+    if not e3_domain:
+        return {"checked": False, "out_of_envelope_count": 0, "violations": []}
+    e3_floors = {str(f) for f in (e3_domain.get("floors") or [])}
+    e3_payloads = [
+        float(p) for p in (e3_domain.get("payloads_kg") or [])
+        if isinstance(p, (int, float)) and not isinstance(p, bool) and math.isfinite(p)
+    ]
+    e3_speeds = [
+        float(s) for s in (e3_domain.get("speeds_mps") or [])
+        if isinstance(s, (int, float)) and not isinstance(s, bool) and math.isfinite(s)
+    ]
+    max_payload = max(e3_payloads) if e3_payloads else None
+    max_speed = max(e3_speeds) if e3_speeds else None
+
+    violations: list[dict] = []
+    for r in site:
+        reasons = []
+        if "floor" in r and e3_floors and str(r["floor"]) not in e3_floors:
+            reasons.append(f"floor {r['floor']!r} not in E3 domain {sorted(e3_floors)}")
+        if "payload_kg" in r and max_payload is not None and r["payload_kg"] > max_payload:
+            reasons.append(f"payload_kg {r['payload_kg']:g} > E3 max {max_payload:g}")
+        if "speed_mps" in r and max_speed is not None and r["speed_mps"] > max_speed:
+            reasons.append(f"speed_mps {r['speed_mps']:g} > E3 max {max_speed:g}")
+        if reasons:
+            violations.append({
+                "task_id": r["task_id"],
+                "robot": r.get("robot", ""),
+                "run": r.get("run", 0),
+                "reasons": reasons,
+            })
+    return {
+        "checked": True,
+        "out_of_envelope_count": len(violations),
+        "violations": violations,
+    }
+
+
+def _statistical_flags(
+    site: list[dict],
+    sim: list[dict],
+    comparisons: dict[str, dict],
+    paired: dict,
+    min_samples: int = 5,
+    min_paired_groups: int = 3,
+) -> list[dict]:
+    flags: list[dict] = []
+    if len(site) < min_samples or len(sim) < min_samples:
+        flags.append({
+            "type": "statistically_weak",
+            "metric": "sample_size",
+            "detail": (
+                f"site n={len(site)}, sim n={len(sim)}; "
+                f"E4-T5 recommends at least {min_samples} observations per side"
+            ),
+        })
+    paired_groups = int(paired.get("paired_groups", 0))
+    if paired_groups < min_paired_groups:
+        flags.append({
+            "type": "statistically_weak",
+            "metric": "paired_groups",
+            "detail": (
+                f"only {paired_groups} paired task group(s); "
+                f"recommend at least {min_paired_groups}"
+            ),
+        })
+    for name, comp in comparisons.items():
+        for side in ("site", "sim"):
+            stat = comp.get(side) or {}
+            mean = stat.get("mean")
+            ci95 = stat.get("ci95")
+            if mean is not None and ci95 is not None and abs(mean) > 0 and ci95 / abs(mean) > 0.25:
+                flags.append({
+                    "type": "statistically_weak",
+                    "metric": f"{name}.{side}",
+                    "detail": (
+                        f"wide 95% interval half-width ({ci95:.3f} > 25% of mean {mean:.3f})"
+                    ),
+                })
+    return flags
 
 
 def _key(record: dict) -> tuple[str, str, int]:
@@ -174,11 +295,11 @@ def _paired(site: list[dict], sim: list[dict]) -> dict:
         counts = [len(groups[k]) for k in shared]
         return {"min": min(counts), "max": max(counts)} if counts else {}
 
-    out: dict[str, dict] = {
+    out: dict[str, dict | int] = {
         "paired_groups": len(shared),
         "repeats_per_group": {"site": spread(site_groups), "sim": spread(sim_groups)},
     }
-    for field in ("duration_s", "wait_s"):
+    for field in ("duration_s", "wait_s", "deviation_m", "interventions", "fault_recovery_s"):
         deltas = []
         for key in shared:
             site_mean = _group_mean(site_groups[key], field)
@@ -190,8 +311,6 @@ def _paired(site: list[dict], sim: list[dict]) -> dict:
         stat = _stats([d for _, d in deltas])
         interval = _interval(stat)
         if stat["ci95"] is None:
-            # One pair (or zero spread between pairs) cannot establish whether
-            # the difference is zero; report that instead of a false yes/no.
             spans_zero = None
         else:
             spans_zero = bool(interval and interval[0] <= 0.0 <= interval[1])
@@ -237,14 +356,11 @@ def check_claim(
     problems.extend(mislabelled(site, SITE_SOURCES, "site"))
     problems.extend(mislabelled(sim, SIM_SOURCES, "simulation"))
 
-    # ``evaluate`` is also callable directly, without the loader's validation.
-    # NaN passes every comparison test, so a non-finite sample would silently
-    # poison the KPI means and intervals; refuse it here as well.
     for records, slot in ((site, "site"), (sim, "simulation")):
         for r in records:
             bad = [
                 key
-                for key in ("duration_s", "wait_s", "deadlocks")
+                for key in ("duration_s", *OPTIONAL_NUMERIC_FIELDS)
                 if isinstance(r.get(key), (int, float))
                 and not isinstance(r.get(key), bool)
                 and not math.isfinite(r[key])
@@ -257,7 +373,7 @@ def check_claim(
 
     duplicates = []
     for records in (site, sim):
-        counts: dict[tuple[str, str], int] = defaultdict(int)
+        counts: dict[tuple[str, str, int], int] = defaultdict(int)
         for r in records:
             counts[_key(r)] += 1
         duplicates.extend(k for k, count in counts.items() if count > 1)
@@ -271,6 +387,8 @@ def evaluate(
     sim: list[dict],
     evidence: str = "E4",
     safety_case: str | None = None,
+    *,
+    e3_domain: dict | None = None,
 ) -> dict:
     problems = check_claim(site, sim, evidence, safety_case)
     report: dict = {
@@ -307,8 +425,27 @@ def evaluate(
         }
 
     paired = _paired(site, sim)
+    envelope = _check_envelope(site, e3_domain)
+    flags = _statistical_flags(site, sim, comparisons, paired)
+    if envelope["out_of_envelope_count"] > 0:
+        flags.append({
+            "type": "out_of_envelope",
+            "metric": "e3_domain",
+            "detail": (
+                f"{envelope['out_of_envelope_count']} site mission record(s) exceed "
+                "the E3-validated envelope"
+            ),
+        })
+
+    report["kpi_definitions"] = KPI_DEFINITIONS
+    report["summary_kpis"] = {
+        "site": _summary_kpis(site),
+        "sim": _summary_kpis(sim),
+    }
     report["kpis"] = comparisons
     report["paired"] = paired
+    report["envelope_check"] = envelope
+    report["flags"] = flags
 
     reasons: list[str] = []
     overlaps = {name: c["intervals_overlap"] for name, c in comparisons.items()}
@@ -344,7 +481,20 @@ def evaluate(
         "it is descriptive only — thresholds are set from measured data "
         "(VALIDATION_STRATEGY open item VS-1), not by this tool."
     )
+    report["safety_note"] = (
+        "This report is not a safety validation or production approval. "
+        "Protective functions follow the independent L0-L4 ladder."
+    )
     return report
+
+
+def _load_e3_domain(path: Path | None) -> dict | None:
+    if path is None:
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not isinstance(data.get("domain"), dict):
+        raise SystemExit(f"{path}: E3 report must contain a 'domain' mapping")
+    return data["domain"]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -354,14 +504,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--evidence", required=True, choices=EVIDENCE_LEVELS,
                         help="evidence level label for the claim")
     parser.add_argument("--safety-case", help="ISO 3691-4 safety-case reference authorising the pilot")
+    parser.add_argument("--e3-report", type=Path,
+                        help="optional E3 campaign report JSON to flag out-of-envelope site missions")
     parser.add_argument("--out", type=Path, help="write JSON report here (default stdout)")
     args = parser.parse_args(argv)
 
+    e3_domain = _load_e3_domain(args.e3_report)
     report = evaluate(
         load_jsonl(args.site_log),
         load_jsonl(args.sim),
         evidence=args.evidence,
         safety_case=args.safety_case,
+        e3_domain=e3_domain,
     )
     text = json.dumps(report, indent=2, allow_nan=False)
     if args.out:
