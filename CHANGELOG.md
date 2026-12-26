@@ -6,7 +6,7 @@ This file starts on 22 December 2026. Earlier changes, and internal work such as
 
 ## Unreleased
 
-### Added: E3 validation enablement and E4 gate
+### Added: E3 validation enablement and E4 gate ([#392](https://github.com/valtoryn/warehouse-robotics/pull/392))
 
 - **E3 report schema and validator:** `tools/e3_report.py` checks a campaign report against `schemas/e3-report.schema.json` and the evidence rules: a `pass` report needs non-placeholder ground truth, at least five repeats per condition, `MEASURED` passing thresholds, matching domain and a passing fault-injection check. Invalid or incomplete reports are refused with exit 1. `tools/e3_campaign.py` now records `schema_version`, `acceptance_criteria` and `fault_injection` in its report, and campaign manifests accept an optional `fault_injection` list. Start from `config/e3/report-template.json` (deliberately rejected until filled in).
 - **Readiness gate checks the E3 report:** `tools/site_pilot_readiness.py` validates the E3 report with the new validator (exit 2 on invalid evidence) and still blocks unless the report is a `pass` and the site floor, payload and speed are inside the E3 domain.

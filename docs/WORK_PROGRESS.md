@@ -4,7 +4,7 @@ Newest first. Each entry says what changed and links the pull request; results a
 [IMPLEMENTATION_STATUS.md](engineering/IMPLEMENTATION_STATUS.md), which is the source of truth for what is true now.
 Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRESS_2026_11_12.md).
 
-## 2026-12-26: E3 validation enablement and E4 readiness gate
+## 2026-12-26: E3 validation enablement and E4 readiness gate ([#392](https://github.com/valtoryn/warehouse-robotics/pull/392))
 
 - E3 physical-validation enablement for issue #21: the [E3 campaign plan](engineering/E3_CAMPAIGN_PLAN.md), the machine-checkable report schema `schemas/e3-report.schema.json`, the validator `tools/e3_report.py`, and the report template `config/e3/report-template.json`. `tools/e3_campaign.py` now records `schema_version`, `acceptance_criteria` and `fault_injection`, and campaign manifests accept an optional `fault_injection` list.
 - E4 readiness gate for issue #22: `tools/site_pilot_readiness.py` validates the E3 report with the validator (new `SP-2b` check) and still requires a `pass` status and an in-domain floor, payload and speed. `tools/site_pilot_eval.py` gained `--e3-report` and blocks a claim when site missions carry floor/payload/speed without a valid passing E3 report or fall outside its envelope.
