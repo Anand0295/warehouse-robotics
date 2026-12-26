@@ -50,6 +50,7 @@ Tools
 - `run_scenarios.py --runs` with a simulation that is already running resets the robot's position estimate between runs, and prints a warning when that fails. Before, the reset message was malformed and the error was hidden. Not yet run in a live simulation. ([#373](https://github.com/valtoryn/warehouse-robotics/pull/373))
 - The ROS and Gazebo check launchers work from a folder whose name has spaces or shell characters, and do not run such a name as a command. ([#371](https://github.com/valtoryn/warehouse-robotics/pull/371))
 - `check_params.py` uses the path it is given. (Nurik0016, [#234](https://github.com/valtoryn/warehouse-robotics/pull/234))
+- `check_params.py` prints a readable error for broken YAML, a file it cannot read and a directory. All errors go to stderr; schema errors went to stdout before. (Nurik0016, [#381](https://github.com/valtoryn/warehouse-robotics/pull/381))
 - `check_docs.py` checks only files that git knows, so a virtual environment in the checkout is not scanned. (omar-aloush, [#240](https://github.com/valtoryn/warehouse-robotics/pull/240))
 - `check_docs.py` keeps underscores in heading anchors, as GitHub does. (Vuap12, [#253](https://github.com/valtoryn/warehouse-robotics/pull/253))
 - `check_docs.py --build-sources` no longer deletes sources. ([#247](https://github.com/valtoryn/warehouse-robotics/pull/247))
