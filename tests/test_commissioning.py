@@ -259,12 +259,45 @@ parameters:
     def test_main_missing_file_fails(self):
         with tempfile.TemporaryDirectory() as td:
             missing = Path(td) / "does-not-exist.yaml"
+            out = io.StringIO()
             err = io.StringIO()
-            with contextlib.redirect_stderr(err):
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 rc = check_params.main([str(missing)])
         self.assertNotEqual(rc, 0)
-        self.assertIn("file not found", err.getvalue())
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("ERROR: file not found", err.getvalue())
         self.assertIn(str(missing), err.getvalue())
+
+    def test_main_directory_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            out = io.StringIO()
+            err = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = check_params.main([td])
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("ERROR: not a file", err.getvalue())
+        self.assertIn(td, err.getvalue())
+
+    def test_invalid_yaml_returns_error(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "broken.yaml"
+            p.write_text("parameters: [\n  - unclosed", encoding="utf-8")
+            errors = check_params.check(p)
+        self.assertTrue(errors)
+        self.assertIn("invalid YAML", errors[0])
+
+    def test_main_invalid_yaml_writes_error_to_stderr(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "broken.yaml"
+            p.write_text("parameters: [\n  - unclosed", encoding="utf-8")
+            out = io.StringIO()
+            err = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = check_params.main([str(p)])
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("ERROR: invalid YAML", err.getvalue())
 
     def test_main_invalid_schema_fails(self):
         bad = """
@@ -277,10 +310,12 @@ parameters:
             p = Path(td) / "bad.yaml"
             p.write_text(bad, encoding="utf-8")
             out = io.StringIO()
-            with contextlib.redirect_stdout(out):
+            err = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 rc = check_params.main([str(p)])
         self.assertNotEqual(rc, 0)
-        self.assertIn("ERROR:", out.getvalue())
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("ERROR:", err.getvalue())
 
     def test_main_default_path_succeeds(self):
         out = io.StringIO()

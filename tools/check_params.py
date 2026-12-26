@@ -20,10 +20,13 @@ DEFAULT_PATH = ROOT / "config" / "parameters" / "ref-amr-diff-v1.yaml"
 def check(path: Path) -> list[str]:
     errors: list[str] = []
     try:
+        doc = yaml.safe_load(path.read_text())
+    except yaml.YAMLError as exc:
+        return [f"invalid YAML in {path}: {exc}"]
+    try:
         import jsonschema
     except ImportError:
         # fall back to a minimal structural check when jsonschema is absent
-        doc = yaml.safe_load(path.read_text())
         params = doc.get("parameters", []) if isinstance(doc, dict) else doc
         if not isinstance(params, list):
             return ["top level must be a mapping with 'parameters' list"]
@@ -39,7 +42,6 @@ def check(path: Path) -> list[str]:
         return errors
 
     schema = yaml.safe_load(SCHEMA_PATH.read_text())
-    doc = yaml.safe_load(path.read_text())
     params = doc.get("parameters") if isinstance(doc, dict) else doc
     if params is None:
         return ["top level must be a mapping with 'parameters' list"]
@@ -62,13 +64,16 @@ def main(argv: list[str] | None = None) -> int:
         help="parameter registry YAML (default: config/parameters/ref-amr-diff-v1.yaml)",
     )
     args = parser.parse_args(argv)
-    if not args.path.is_file():
+    if not args.path.exists():
         print(f"ERROR: file not found: {args.path}", file=sys.stderr)
+        return 1
+    if not args.path.is_file():
+        print(f"ERROR: not a file: {args.path}", file=sys.stderr)
         return 1
     errors = check(args.path)
     if errors:
         for e in errors:
-            print(f"ERROR: {e}")
+            print(f"ERROR: {e}", file=sys.stderr)
         return 1
     print(f"OK: {args.path}")
     return 0
