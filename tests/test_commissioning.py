@@ -17,9 +17,11 @@ import io
 import json
 import math
 import random
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -255,6 +257,56 @@ parameters:
             p.write_text(bad)
             errors = check_params.check(p)
         self.assertTrue(errors)
+
+    def test_non_list_parameters_rejected_on_both_paths(self):
+        with tempfile.TemporaryDirectory() as td:
+            for content in ("parameters: 5\n", 'parameters: "x"\n', "parameters: null\n", "42\n"):
+                p = Path(td) / "non-list.yaml"
+                p.write_text(content, encoding="utf-8")
+                with self.subTest(path="jsonschema", content=content.strip()):
+                    errors = check_params.check(p)
+                    self.assertTrue(errors)
+                    self.assertIn("parameters", errors[0])
+                with self.subTest(path="fallback", content=content.strip()):
+                    with patch.dict(sys.modules, {"jsonschema": None}):
+                        errors = check_params.check(p)
+                    self.assertTrue(errors)
+                    self.assertIn("parameters", errors[0])
+
+    def test_non_mapping_entry_rejected_on_both_paths(self):
+        content = """
+parameters:
+  - text
+  - 123
+  - name: "Bad Name!"
+    value: 1.0
+    unit: m
+"""
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "non-mapping.yaml"
+            p.write_text(content, encoding="utf-8")
+            for mode in ("jsonschema", "fallback"):
+                with self.subTest(path=mode):
+                    if mode == "fallback":
+                        with patch.dict(sys.modules, {"jsonschema": None}):
+                            errors = check_params.check(p)
+                    else:
+                        errors = check_params.check(p)
+                    self.assertTrue(any("parameters[0]" in e for e in errors), errors)
+                    self.assertTrue(any("parameters[1]" in e for e in errors), errors)
+                    self.assertTrue(any("parameters[2]" in e for e in errors), errors)
+
+    def test_main_non_list_parameters_writes_error_to_stderr(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "non-list.yaml"
+            p.write_text("parameters: 5\n", encoding="utf-8")
+            out = io.StringIO()
+            err = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = check_params.main([str(p)])
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("ERROR:", err.getvalue())
 
     def test_main_missing_file_fails(self):
         with tempfile.TemporaryDirectory() as td:
