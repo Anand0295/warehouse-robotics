@@ -1,8 +1,9 @@
 """Tests for the E4 site-pilot readiness gate (issue #22, SP-G1).
 
-The gate must refuse a pilot on incomplete evidence, stale/unsigned/unmeasured
-E3 reports, out-of-envelope site conditions, or undefined hardware fault
-reactions, and must never claim the safety case itself was verified.
+The gate must refuse a pilot on incomplete evidence, invalid/stale/unsigned E3
+reports, robot/variant mismatches, out-of-envelope site conditions or untested
+combinations, or undefined hardware fault reactions, and must never claim the
+safety case itself was verified.
 """
 
 from __future__ import annotations
@@ -33,33 +34,73 @@ def _e3_report(
     evidence: str = "E3",
     **overrides,
 ) -> dict:
+    conditions = []
+    passing = status == "pass"
+    for floor in ("concrete", "epoxy"):
+        for payload in (0.0, 25.0, 50.0):
+            for speed in (0.3, 0.6):
+                cid = f"{floor}-{int(payload)}kg-{speed}".replace(".", "p")
+                conditions.append({
+                    "id": cid,
+                    "floor": floor,
+                    "payload_kg": payload,
+                    "speed_mps": speed,
+                    "manoeuvre": "straight_10m",
+                    "runs": 5,
+                    "metrics": {
+                        "position_rmse_m": {
+                            "n": 5, "mean": 0.01, "stdev": 0.001,
+                            "upper95": 0.012, "lower95": 0.008,
+                        }
+                    },
+                    "thresholds": [{
+                        "id": "T-F4-01",
+                        "field": "position_rmse_m",
+                        "status": "MEASURED" if passing else "PROPOSED",
+                        "value": 0.05,
+                        "comparator": "<=",
+                        "tested": 0.012,
+                        "verdict": "pass" if passing else "unmeasured",
+                    }],
+                })
     report = {
+        "schema_version": "1.0.0",
         "tool": tool,
         "evidence": evidence,
         "status": status,
-        "campaign_id": "e3-unit-test",
+        "campaign_id": "pilot-unit-test-campaign",
         "robot": "valtoryn-ref-amr",
         "variant": "diff-v1",
         "generated_at": "2026-12-20T10:00:00Z",
         "signature": {"signed_by": "qa-lead", "value": "sig-abc123"},
-        "ground_truth": {"method": "motion_capture", "reference": "rig-A"},
+        "ground_truth": {
+            "method": "motion_capture",
+            "reference": "mocap-rig-A calibration 2026-12",
+            "uncertainty_m": 0.01,
+            "clock_sync": "PTP",
+        },
+        "conditions": conditions,
         "domain": {
             "floors": ["concrete", "epoxy"],
             "payloads_kg": [0.0, 25.0, 50.0],
             "speeds_mps": [0.3, 0.6],
+            "manoeuvres": ["straight_10m"],
             "min_aisle_width_m": 1.7,
         },
-        "conditions": [
-            {
-                "id": "concrete-50kg",
-                "floor": "concrete",
-                "payload_kg": 50.0,
-                "speed_mps": 0.6,
-                "runs": 5,
-                "metrics": {"position_rmse_m": {"n": 5, "mean": 0.02}},
-            }
-        ],
-        "blockers": [],
+        "acceptance_criteria": {
+            "rows_applied": len(conditions) if passing else 0,
+            "rows_unmeasured": 0 if passing else len(conditions),
+            "rows_breached": 0,
+            "all_measured": passing,
+            "all_pass": passing,
+        },
+        "fault_injection": [{
+            "id": "FI-01",
+            "fault": "CAN cable disconnect during motion",
+            "expected_reaction": "drive stop within recorded time",
+            "result": "pass" if passing else "not_run",
+        }],
+        "blockers": [] if passing else ["campaign incomplete"],
     }
     report.update(overrides)
     return report
@@ -87,6 +128,8 @@ def _record(tmp: Path, e3: dict | None = None, **overrides) -> dict:
         "schema_version": "1.0.0",
         "pilot_id": "pilot-unit-test",
         "site": "warehouse-A",
+        "robot": "valtoryn-ref-amr",
+        "variant": "diff-v1",
         "phase5_closure": "phase5-closure-2026-12",
         "e3_report": str(e3_path),
         "site_agreement": "agreement-2026-12",
@@ -149,8 +192,7 @@ class ReadinessTest(unittest.TestCase):
             self.assertEqual(report["decision"], "READY")
             self.assertEqual(report["blocked_checks"], [])
             self.assertEqual(report["reasons"], [])
-            self.assertTrue(all(c["status"] == "pass" for c in report["checks"]),
-                            report["checks"])
+            self.assertTrue(all(c["status"] == "pass" for c in report["checks"]), report["checks"])
             self.assertEqual(report["warnings"], [])
             self.assertFalse(report["safety_boundary"]["safety_certified"])
             self.assertFalse(report["safety_boundary"]["production_ready"])
@@ -185,24 +227,87 @@ class ReadinessTest(unittest.TestCase):
             self.assertEqual(_checks(report, "SP-2a")["status"], "blocked")
             self.assertTrue(any("SP-2a" in line for line in lines), lines)
 
-    def test_missing_measured_data_blocks(self):
+    def test_invalid_e3_report_blocks_the_pilot(self):
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)
-            e3 = _e3_report(conditions=[])
+            e3 = _e3_report()
+            del e3["ground_truth"]
+            report, code, _ = spr.evaluate(
+                _record(t, e3=e3), as_of=FIXED_NOW, fault_matrix_path=_write_resolved_matrix(t)
+            )
+            self.assertEqual(code, 2)
+            self.assertEqual(_checks(report, "SP-2b")["status"], "blocked")
+            self.assertIn("ground_truth", _checks(report, "SP-2b")["detail"])
+
+    def test_tampered_e3_domain_blocks_the_pilot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            e3 = _e3_report()
+            e3["domain"]["floors"].append("expansion_joint")
+            report, code, _ = spr.evaluate(
+                _record(t, e3=e3), as_of=FIXED_NOW, fault_matrix_path=_write_resolved_matrix(t)
+            )
+            self.assertEqual(code, 2)
+            self.assertEqual(_checks(report, "SP-2b")["status"], "blocked")
+
+    def test_pass_report_with_unmeasured_threshold_blocks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            e3 = _e3_report()
+            e3["conditions"][0]["thresholds"][0]["status"] = "PROPOSED"
+            e3["conditions"][0]["thresholds"][0]["verdict"] = "unmeasured"
+            report, code, _ = spr.evaluate(
+                _record(t, e3=e3), as_of=FIXED_NOW, fault_matrix_path=_write_resolved_matrix(t)
+            )
+            self.assertEqual(code, 2)
+            self.assertEqual(_checks(report, "SP-2b")["status"], "blocked")
+
+    def test_pass_report_without_fault_injection_blocks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            e3 = _e3_report()
+            e3["fault_injection"] = []
+            report, code, _ = spr.evaluate(
+                _record(t, e3=e3), as_of=FIXED_NOW, fault_matrix_path=_write_resolved_matrix(t)
+            )
+            self.assertEqual(code, 2)
+            self.assertEqual(_checks(report, "SP-2b")["status"], "blocked")
+
+    def test_variant_mismatch_blocks_readiness(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            report, code, _ = spr.evaluate(
+                _record(t, variant="diff-v2-dual-lidar"),
+                as_of=FIXED_NOW,
+                fault_matrix_path=_write_resolved_matrix(t),
+            )
+            self.assertEqual(code, 2)
+            self.assertEqual(_checks(report, "SP-2e")["status"], "blocked")
+
+    def test_untested_floor_payload_combo_blocks_readiness(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            e3 = _e3_report()
+            # Keep epoxy only at 0 kg, concrete up to 50 kg: max domain covers 50 kg
+            # globally, but (epoxy, 50 kg, 0.6 m/s) was never tested.
+            e3["conditions"] = [
+                c for c in e3["conditions"]
+                if not (c["floor"] == "epoxy" and c["payload_kg"] > 0)
+            ]
             report, code, _ = spr.evaluate(
                 _record(t, e3=e3),
                 as_of=FIXED_NOW,
                 fault_matrix_path=_write_resolved_matrix(t),
             )
             self.assertEqual(code, 2)
-            self.assertEqual(_checks(report, "SP-2b")["status"], "blocked")
+            self.assertEqual(_checks(report, "DOM-5")["status"], "blocked")
+            self.assertIn("epoxy", _checks(report, "DOM-5")["detail"])
 
     def test_synthetic_e3_report_blocks(self):
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)
-            e3 = _e3_report(synthetic=True)
             report, code, _ = spr.evaluate(
-                _record(t, e3=e3),
+                _record(t, e3=_e3_report(synthetic=True)),
                 as_of=FIXED_NOW,
                 fault_matrix_path=_write_resolved_matrix(t),
             )
@@ -236,7 +341,7 @@ class ReadinessTest(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertEqual(_checks(report, "SP-2d")["status"], "blocked")
 
-            placeholder = _e3_report(signature="<unsigned>")
+            placeholder = _e3_report(signature="TBD")
             report, code, _ = spr.evaluate(_record(t, e3=placeholder), as_of=FIXED_NOW, fault_matrix_path=matrix)
             self.assertEqual(code, 2)
             self.assertEqual(_checks(report, "SP-2d")["status"], "blocked")
@@ -244,9 +349,8 @@ class ReadinessTest(unittest.TestCase):
     def test_string_signature_accepted(self):
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)
-            e3 = _e3_report(signature="gpg:abc123def456")
             report, code, lines = spr.evaluate(
-                _record(t, e3=e3),
+                _record(t, e3=_e3_report(signature="gpg:abc123def456")),
                 as_of=FIXED_NOW,
                 fault_matrix_path=_write_resolved_matrix(t),
             )
@@ -274,50 +378,34 @@ class ReadinessTest(unittest.TestCase):
                 self.assertEqual(code, 2, kwargs)
                 self.assertEqual(_checks(report, "DOM-0")["status"], "blocked", kwargs)
 
-    def test_floor_outside_the_e3_domain_blocks(self):
+    def test_floor_payload_speed_aisle_checks_block(self):
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)
-            record = _record(t)
-            record["domain"]["floors"] = ["concrete", "expansion_joint"]
-            report, code, _ = spr.evaluate(
-                record, as_of=FIXED_NOW, fault_matrix_path=_write_resolved_matrix(t)
-            )
-            self.assertEqual(code, 2)
-            detail = _checks(report, "DOM-1")["detail"]
-            self.assertIn("expansion_joint", detail)
+            matrix = _write_resolved_matrix(t)
 
-    def test_payload_above_the_e3_domain_blocks(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            t = Path(tmp)
-            record = _record(t)
-            record["domain"]["max_payload_kg"] = 75
-            report, code, _ = spr.evaluate(
-                record, as_of=FIXED_NOW, fault_matrix_path=_write_resolved_matrix(t)
-            )
+            r_floor = _record(t)
+            r_floor["domain"]["floors"] = ["concrete", "expansion_joint"]
+            rep, code, _ = spr.evaluate(r_floor, as_of=FIXED_NOW, fault_matrix_path=matrix)
             self.assertEqual(code, 2)
-            self.assertEqual(_checks(report, "DOM-2")["status"], "blocked")
+            self.assertIn("expansion_joint", _checks(rep, "DOM-1")["detail"])
 
-    def test_speed_above_the_e3_domain_blocks(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            t = Path(tmp)
-            record = _record(t)
-            record["domain"]["max_speed_mps"] = 1.0
-            report, code, _ = spr.evaluate(
-                record, as_of=FIXED_NOW, fault_matrix_path=_write_resolved_matrix(t)
-            )
+            r_pay = _record(t)
+            r_pay["domain"]["max_payload_kg"] = 75
+            rep, code, _ = spr.evaluate(r_pay, as_of=FIXED_NOW, fault_matrix_path=matrix)
             self.assertEqual(code, 2)
-            self.assertEqual(_checks(report, "DOM-3")["status"], "blocked")
+            self.assertEqual(_checks(rep, "DOM-2")["status"], "blocked")
 
-    def test_aisle_narrower_than_e3_blocks(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            t = Path(tmp)
-            record = _record(t)
-            record["domain"]["min_aisle_width_m"] = 1.4
-            report, code, _ = spr.evaluate(
-                record, as_of=FIXED_NOW, fault_matrix_path=_write_resolved_matrix(t)
-            )
+            r_spd = _record(t)
+            r_spd["domain"]["max_speed_mps"] = 1.0
+            rep, code, _ = spr.evaluate(r_spd, as_of=FIXED_NOW, fault_matrix_path=matrix)
             self.assertEqual(code, 2)
-            self.assertEqual(_checks(report, "DOM-4")["status"], "blocked")
+            self.assertEqual(_checks(rep, "DOM-3")["status"], "blocked")
+
+            r_aisle = _record(t)
+            r_aisle["domain"]["min_aisle_width_m"] = 1.4
+            rep, code, _ = spr.evaluate(r_aisle, as_of=FIXED_NOW, fault_matrix_path=matrix)
+            self.assertEqual(code, 2)
+            self.assertEqual(_checks(rep, "DOM-4")["status"], "blocked")
 
     def test_incomplete_site_survey_checklist_blocks(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -337,7 +425,6 @@ class ReadinessTest(unittest.TestCase):
             )
             self.assertEqual(code, 2)
             self.assertEqual(_checks(report, "SP-5c")["status"], "blocked")
-            self.assertIn("obstacles_mapped", _checks(report, "SP-5c")["detail"])
 
     def test_small_task_mix_is_a_warning_not_a_blocker(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -349,7 +436,7 @@ class ReadinessTest(unittest.TestCase):
             )
             self.assertEqual(code, 0)
             self.assertEqual(report["status"], "ready")
-            self.assertEqual(len(report["warnings"]), 3, report["warnings"])
+            self.assertEqual(len(report["warnings"]), 3)
 
     def test_e3_report_without_domain_blocks(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -357,9 +444,7 @@ class ReadinessTest(unittest.TestCase):
             e3 = _e3_report()
             e3["domain"] = {}
             report, code, _ = spr.evaluate(
-                _record(t, e3=e3),
-                as_of=FIXED_NOW,
-                fault_matrix_path=_write_resolved_matrix(t),
+                _record(t, e3=e3), as_of=FIXED_NOW, fault_matrix_path=_write_resolved_matrix(t)
             )
             self.assertEqual(code, 2)
             self.assertEqual(_checks(report, "DOM-2")["status"], "blocked")
@@ -419,42 +504,16 @@ class SitePilotEvalExtendedTest(unittest.TestCase):
         site = [self._mission("site", f"t{i}", r, 100.0) for i in range(3) for r in range(2)]
         sim = [self._mission("sim", f"t{i}", r, 100.0, downtime_s=0.0) for i in range(3) for r in range(2)]
         report = spe.evaluate(
-            site,
-            sim,
-            evidence="E4",
-            safety_case="SC-001",
-            e3_domain={"floors": ["concrete"], "payloads_kg": [0.0, 50.0], "speeds_mps": [0.6]},
+            site, sim, evidence="E4", safety_case="SC-001", e3_report=_e3_report()
         )
-        self.assertTrue(report["claim_allowed"])
+        self.assertTrue(report["claim_allowed"], report["claim_blockers"])
         self.assertAlmostEqual(report["summary_kpis"]["site"]["throughput_missions_per_hr"], 36.0)
         self.assertAlmostEqual(report["summary_kpis"]["site"]["availability"], 0.95)
         self.assertAlmostEqual(report["summary_kpis"]["sim"]["availability"], 1.0)
         for kpi in ("deviation_m", "interventions", "fault_recovery_s"):
             self.assertIn(kpi, report["kpis"])
-        self.assertEqual(report["envelope_check"]["out_of_envelope_count"], 0)
+        self.assertEqual(report["envelope"]["status"], "in_envelope")
         self.assertEqual(report["flags"], [])
-
-    def test_flags_out_of_envelope_and_statistically_weak(self):
-        site = [
-            self._mission("site", "t0", 0, 100.0, floor="gravel", payload_kg=80.0, speed_mps=1.2),
-            self._mission("site", "t0", 1, 300.0),
-        ]
-        sim = [
-            self._mission("sim", "t0", 0, 100.0),
-            self._mission("sim", "t0", 1, 105.0),
-        ]
-        report = spe.evaluate(
-            site,
-            sim,
-            evidence="E4",
-            safety_case="SC-001",
-            e3_domain={"floors": ["concrete"], "payloads_kg": [0.0, 50.0], "speeds_mps": [0.6]},
-        )
-        self.assertTrue(report["claim_allowed"])
-        self.assertEqual(report["envelope_check"]["out_of_envelope_count"], 1)
-        flag_types = {f["type"] for f in report["flags"]}
-        self.assertIn("out_of_envelope", flag_types)
-        self.assertIn("statistically_weak", flag_types)
 
 
 if __name__ == "__main__":

@@ -2,60 +2,17 @@
 """E4 site-pilot evaluation (VALIDATION_STRATEGY section 4, evidence ladder E0-E4).
 
 Compares mission-level KPIs recorded at a customer site against the same
-task mix replayed in simulation, which is what E4 requires: *matched mission
-KPIs vs logged fleet operation* (R05 F19/F20). The tool computes no site
-results of its own — it only summarises logs produced by a real pilot and by
-a simulation of the same tasks, so it can be exercised offline and is safe to
-run before hardware exists.
+task mix replayed in simulation (R05 F19/F20). Computes no site results of its
+own — it summarizes already-recorded logs offline.
 
-Input is two JSONL files, one JSON object per mission:
+When any site record carries ``floor``, ``payload_kg``, or ``speed_mps``,
+envelope checking is triggered: every site mission must carry all three
+dimensions, ``--e3-report`` must supply a valid passing E3 report (matching
+optional ``--robot`` / ``--variant``), and each mission's ``(floor, payload_kg,
+speed_mps)`` tuple must fall inside a validated E3 condition. Legacy logs with
+none of those fields report ``envelope.status == "not_exercised"``.
 
-    task_id           stable identifier for the mission (required)
-    source            "site" | "physical" for the site log,
-                      "sim" | "simulated" | "simulation" for the simulation log
-    duration_s        mission wall-clock duration / cycle time (s)
-    success           mission succeeded (bool)
-    wait_s            time waiting for a lane/reservation (s, optional)
-    deadlocks         deadlock events observed during the mission (int, optional)
-    deviation_m       path/pose deviation during the mission (m, optional)
-    interventions     human intervention count during the mission (int, optional)
-    downtime_s        unplanned downtime during the mission (s, optional)
-    fault_recovery_s  time to recover from a fault (s, optional)
-    floor             floor label for envelope checking (str, optional)
-    payload_kg        payload mass for envelope checking (float, optional)
-    speed_mps         max commanded speed for envelope checking (float, optional)
-    robot             robot identifier, part of the pairing key when present (optional)
-    run               0-based repeat index for this task/robot (int, optional, default 0)
-
-Repeated runs are first-class: ``(task_id, robot, run)`` identifies one
-mission record, so the same task executed N times is represented as run
-0..N-1 rather than as a duplicate. Records are paired for comparison by
-``(task_id, robot)``, using the mean of the repeats in each log, so a site
-campaign and its simulation replay may use different repeat counts.
-
-The evidence gate is fail-closed:
-
-* the site log must be labelled physical/site on every record (a simulation
-  log copied into the site slot is refused, never quietly relabelled);
-* ``--evidence`` must be E4 for a site claim, and
-* ``--safety-case`` must name the ISO 3691-4 workstream output that authorises
-  the deployment the pilot is evidence for.
-
-When any gate fails the tool prints a refusal report, writes no KPI claim and
-exits 2. Simulation evidence never substitutes for site evidence.
-
-KPIs carry n, mean, sample standard deviation and a 95% interval
-(1.96 * s / sqrt(n)); a KPI *matches* when the site and simulation intervals
-overlap. Missions present in both logs are additionally paired task by task,
-and the mean difference is reported with its own interval. Out-of-envelope
-records (when ``--e3-report`` supplies the validated domain) and statistically
-weak comparisons (small sample size, few paired groups, or wide confidence
-intervals) are explicitly flagged in the report.
-
-Usage::
-
-    python tools/site_pilot_eval.py site.jsonl --sim sim.jsonl --evidence E4 \\
-        --safety-case ISO-3691-4-case-<ref> --out generated/site_pilot_report.json
+Exit status: 0 valid E4 claim, 2 refused.
 """
 
 from __future__ import annotations
@@ -67,9 +24,11 @@ import statistics
 from collections import defaultdict
 from pathlib import Path
 
+from valtoryn_tooling import e3_report as e3_report_lib
 from valtoryn_tooling._common import iter_jsonl_objects
 
 EVIDENCE_LEVELS = ("E0", "E1", "E2", "E3", "E4")
+ENVELOPE_FIELDS = ("floor", "payload_kg", "speed_mps")
 SITE_SOURCES = {"site", "physical"}
 SIM_SOURCES = {"sim", "simulated", "simulation"}
 REQUIRED_FIELDS = ("task_id", "source", "duration_s", "success")
@@ -104,14 +63,14 @@ def load_jsonl(path: str) -> list[dict]:
             raise SystemExit(f"line {i}: missing field(s): {', '.join(missing)}")
         if not isinstance(record["task_id"], str) or not record["task_id"]:
             raise SystemExit(f"line {i}: task_id must be a non-empty string")
+        if isinstance(record["duration_s"], bool):
+            raise SystemExit(f"line {i}: duration_s must be a number, not boolean")
         try:
             record["duration_s"] = float(record["duration_s"])
         except (TypeError, ValueError):
             raise SystemExit(f"line {i}: duration_s must be a number")
-        if not math.isfinite(record["duration_s"]):
-            raise SystemExit(f"line {i}: duration_s must be finite")
-        if record["duration_s"] < 0:
-            raise SystemExit(f"line {i}: duration_s must not be negative")
+        if not math.isfinite(record["duration_s"]) or record["duration_s"] < 0:
+            raise SystemExit(f"line {i}: duration_s must be finite and non-negative")
         if not isinstance(record["success"], bool):
             raise SystemExit(f"line {i}: success must be true or false")
         if "run" in record:
@@ -120,14 +79,16 @@ def load_jsonl(path: str) -> list[dict]:
                 raise SystemExit(f"line {i}: run must be a non-negative integer")
         for key in OPTIONAL_NUMERIC_FIELDS:
             if key in record:
+                if isinstance(record[key], bool):
+                    raise SystemExit(f"line {i}: {key} must be a number, not boolean")
                 try:
                     record[key] = float(record[key])
                 except (TypeError, ValueError):
                     raise SystemExit(f"line {i}: {key} must be a number")
-                if not math.isfinite(record[key]):
-                    raise SystemExit(f"line {i}: {key} must be finite")
-                if record[key] < 0:
-                    raise SystemExit(f"line {i}: {key} must not be negative")
+                if not math.isfinite(record[key]) or record[key] < 0:
+                    raise SystemExit(f"line {i}: {key} must be finite and non-negative")
+        if "floor" in record and (not isinstance(record["floor"], str) or not record["floor"].strip()):
+            raise SystemExit(f"line {i}: floor must be a non-empty string")
         records.append(record)
     return records
 
@@ -185,44 +146,6 @@ def _summary_kpis(records: list[dict]) -> dict[str, float | None]:
     }
 
 
-def _check_envelope(site: list[dict], e3_domain: dict | None) -> dict:
-    if not e3_domain:
-        return {"checked": False, "out_of_envelope_count": 0, "violations": []}
-    e3_floors = {str(f) for f in (e3_domain.get("floors") or [])}
-    e3_payloads = [
-        float(p) for p in (e3_domain.get("payloads_kg") or [])
-        if isinstance(p, (int, float)) and not isinstance(p, bool) and math.isfinite(p)
-    ]
-    e3_speeds = [
-        float(s) for s in (e3_domain.get("speeds_mps") or [])
-        if isinstance(s, (int, float)) and not isinstance(s, bool) and math.isfinite(s)
-    ]
-    max_payload = max(e3_payloads) if e3_payloads else None
-    max_speed = max(e3_speeds) if e3_speeds else None
-
-    violations: list[dict] = []
-    for r in site:
-        reasons = []
-        if "floor" in r and e3_floors and str(r["floor"]) not in e3_floors:
-            reasons.append(f"floor {r['floor']!r} not in E3 domain {sorted(e3_floors)}")
-        if "payload_kg" in r and max_payload is not None and r["payload_kg"] > max_payload:
-            reasons.append(f"payload_kg {r['payload_kg']:g} > E3 max {max_payload:g}")
-        if "speed_mps" in r and max_speed is not None and r["speed_mps"] > max_speed:
-            reasons.append(f"speed_mps {r['speed_mps']:g} > E3 max {max_speed:g}")
-        if reasons:
-            violations.append({
-                "task_id": r["task_id"],
-                "robot": r.get("robot", ""),
-                "run": r.get("run", 0),
-                "reasons": reasons,
-            })
-    return {
-        "checked": True,
-        "out_of_envelope_count": len(violations),
-        "violations": violations,
-    }
-
-
 def _statistical_flags(
     site: list[dict],
     sim: list[dict],
@@ -246,10 +169,7 @@ def _statistical_flags(
         flags.append({
             "type": "statistically_weak",
             "metric": "paired_groups",
-            "detail": (
-                f"only {paired_groups} paired task group(s); "
-                f"recommend at least {min_paired_groups}"
-            ),
+            "detail": f"only {paired_groups} paired task group(s); recommend at least {min_paired_groups}",
         })
     for name, comp in comparisons.items():
         for side in ("site", "sim"):
@@ -260,20 +180,16 @@ def _statistical_flags(
                 flags.append({
                     "type": "statistically_weak",
                     "metric": f"{name}.{side}",
-                    "detail": (
-                        f"wide 95% interval half-width ({ci95:.3f} > 25% of mean {mean:.3f})"
-                    ),
+                    "detail": f"wide 95% interval half-width ({ci95:.3f} > 25% of mean {mean:.3f})",
                 })
     return flags
 
 
 def _key(record: dict) -> tuple[str, str, int]:
-    """Identity of one mission record: repeats differ only by ``run``."""
     return (record["task_id"], str(record.get("robot", "")), int(record.get("run", 0)))
 
 
 def _group_key(record: dict) -> tuple[str, str]:
-    """Pairing identity: every repeat of the same task on the same robot."""
     return (record["task_id"], str(record.get("robot", "")))
 
 
@@ -310,10 +226,7 @@ def _paired(site: list[dict], sim: list[dict]) -> dict:
             continue
         stat = _stats([d for _, d in deltas])
         interval = _interval(stat)
-        if stat["ci95"] is None:
-            spans_zero = None
-        else:
-            spans_zero = bool(interval and interval[0] <= 0.0 <= interval[1])
+        spans_zero = None if stat["ci95"] is None else bool(interval and interval[0] <= 0.0 <= interval[1])
         out[f"{field}_delta"] = {
             **stat,
             "ci95_interval": interval,
@@ -323,41 +236,146 @@ def _paired(site: list[dict], sim: list[dict]) -> dict:
     return out
 
 
+def _condition_tuples(e3_report: dict) -> list[tuple[str, float, float]]:
+    tuples: list[tuple[str, float, float]] = []
+    for cond in e3_report.get("conditions") or []:
+        if not isinstance(cond, dict):
+            continue
+        p = cond.get("payload_kg")
+        s = cond.get("speed_mps")
+        if (
+            isinstance(p, (int, float)) and not isinstance(p, bool) and math.isfinite(p)
+            and isinstance(s, (int, float)) and not isinstance(s, bool) and math.isfinite(s)
+        ):
+            tuples.append((str(cond.get("floor")), float(p), float(s)))
+    return tuples
+
+
+def _envelope_check(
+    site: list[dict],
+    e3_report: dict | None,
+    expected_robot: str | None = None,
+    expected_variant: str | None = None,
+) -> tuple[list[str], dict]:
+    """Check site missions against validated E3 condition tuples."""
+    problems: list[str] = []
+    summary: dict = {
+        "status": "not_exercised",
+        "checked_missions": 0,
+        "e3_domain": None,
+        "violations": [],
+        "note": "site records carry no floor/payload/speed, so the envelope is not exercised",
+    }
+    if not any(any(k in r for k in ENVELOPE_FIELDS) for r in site):
+        return problems, summary
+
+    if e3_report is None:
+        problems.append(
+            "site log records floor/payload/speed but no E3 report was supplied; pass "
+            "--e3-report so the log is checked against the E3-validated envelope"
+        )
+        summary["status"] = "missing_e3_report"
+        summary["note"] = "cannot verify the envelope without the E3 report"
+        return problems, summary
+
+    errors = e3_report_lib.validate_report(e3_report)
+    if errors:
+        detail = "; ".join(errors[:3])
+        if len(errors) > 3:
+            detail += f" (+{len(errors) - 3} more)"
+        problems.append(f"E3 report is invalid: {detail}")
+        summary["status"] = "invalid_e3_report"
+        summary["note"] = "the supplied E3 report is not valid evidence"
+        return problems, summary
+
+    if e3_report.get("status") != "pass":
+        problems.append(
+            f"E3 report status is {e3_report.get('status')!r}; an E4 pilot needs a passing E3 envelope"
+        )
+        summary["status"] = "e3_not_pass"
+        summary["note"] = "the supplied E3 report is not a pass"
+        return problems, summary
+
+    if expected_robot and e3_report.get("robot") != expected_robot:
+        problems.append(f"E3 report robot {e3_report.get('robot')!r} != expected {expected_robot!r}")
+        summary["status"] = "variant_mismatch"
+        summary["note"] = "E3 report robot does not match the evaluated pilot robot"
+        return problems, summary
+    if expected_variant and e3_report.get("variant") != expected_variant:
+        problems.append(f"E3 report variant {e3_report.get('variant')!r} != expected {expected_variant!r}")
+        summary["status"] = "variant_mismatch"
+        summary["note"] = "E3 report variant does not match the evaluated pilot variant"
+        return problems, summary
+
+    domain = e3_report.get("domain") or {}
+    summary["e3_domain"] = {
+        "floors": list(domain.get("floors") or []),
+        "payloads_kg": list(domain.get("payloads_kg") or []),
+        "speeds_mps": list(domain.get("speeds_mps") or []),
+    }
+    tuples = _condition_tuples(e3_report)
+    violations: list[str] = []
+    for record in site:
+        key = f"task {record.get('task_id')!r}"
+        missing_dims = [k for k in ENVELOPE_FIELDS if k not in record]
+        if missing_dims:
+            violations.append(
+                f"{key}: missing envelope field(s) {', '.join(missing_dims)} while envelope checking is active"
+            )
+            continue
+        floor = str(record["floor"])
+        payload = float(record["payload_kg"])
+        speed = float(record["speed_mps"])
+        covered = any(
+            cf == floor and payload <= cp + 1e-9 and speed <= cs + 1e-9
+            for cf, cp, cs in tuples
+        )
+        if not covered:
+            violations.append(
+                f"{key}: (floor={floor!r}, payload_kg={payload:g}, speed_mps={speed:g}) "
+                "is outside every E3-validated condition"
+            )
+    summary["checked_missions"] = len(site)
+    summary["violations"] = violations
+    summary["status"] = "out_of_envelope" if violations else "in_envelope"
+    summary["note"] = (
+        "site missions are outside the E3-validated envelope"
+        if violations
+        else "every site mission is inside a validated E3 condition"
+    )
+    problems.extend(violations)
+    return problems, summary
+
+
 def check_claim(
     site: list[dict],
     sim: list[dict],
     evidence: str,
     safety_case: str | None,
+    e3_report: dict | None = None,
+    expected_robot: str | None = None,
+    expected_variant: str | None = None,
 ) -> list[str]:
     """Return the reasons an E4 site claim may not be made (empty = allowed)."""
     problems: list[str] = []
     if evidence != "E4":
-        problems.append(
-            f"evidence level {evidence} cannot support a site claim; pass --evidence E4"
-        )
+        problems.append(f"evidence level {evidence} cannot support a site claim; pass --evidence E4")
     if not safety_case:
         problems.append(
-            "--safety-case is required: deployment claims need the ISO 3691-4 "
-            "safety-case workstream output"
+            "--safety-case is required: deployment claims need the ISO 3691-4 safety-case workstream output"
         )
     if not site:
         problems.append("site log is empty")
     if not sim:
         problems.append("simulation log is empty")
 
-    def mislabelled(records: list[dict], allowed: set[str], slot: str) -> list[str]:
-        return [
-            f"{slot} log record {r['task_id']!r} is labelled {r['source']!r}, "
-            f"expected one of {sorted(allowed)}"
-            for r in records
-            if str(r["source"]).lower() not in allowed
-        ]
-
-    problems.extend(mislabelled(site, SITE_SOURCES, "site"))
-    problems.extend(mislabelled(sim, SIM_SOURCES, "simulation"))
-
-    for records, slot in ((site, "site"), (sim, "simulation")):
+    for records, allowed, slot in ((site, SITE_SOURCES, "site"), (sim, SIM_SOURCES, "simulation")):
         for r in records:
+            if str(r["source"]).lower() not in allowed:
+                problems.append(
+                    f"{slot} log record {r['task_id']!r} is labelled {r['source']!r}, "
+                    f"expected one of {sorted(allowed)}"
+                )
             bad = [
                 key
                 for key in ("duration_s", *OPTIONAL_NUMERIC_FIELDS)
@@ -367,9 +385,13 @@ def check_claim(
             ]
             if bad:
                 problems.append(
-                    f"{slot} log record {r['task_id']!r} has non-finite "
-                    f"field(s): {', '.join(bad)}"
+                    f"{slot} log record {r['task_id']!r} has non-finite field(s): {', '.join(bad)}"
                 )
+            for key in ("payload_kg", "speed_mps"):
+                if key in r and (isinstance(r[key], bool) or not isinstance(r[key], (int, float)) or r[key] < 0):
+                    problems.append(f"{slot} log record {r['task_id']!r} has invalid {key}")
+            if "floor" in r and (not isinstance(r["floor"], str) or not r["floor"].strip()):
+                problems.append(f"{slot} log record {r['task_id']!r} has an invalid floor label")
 
     duplicates = []
     for records in (site, sim):
@@ -379,6 +401,9 @@ def check_claim(
         duplicates.extend(k for k, count in counts.items() if count > 1)
     if duplicates:
         problems.append(f"duplicate mission keys in a log: {sorted(duplicates)!r}")
+
+    env_problems, _ = _envelope_check(site, e3_report, expected_robot, expected_variant)
+    problems.extend(env_problems)
     return problems
 
 
@@ -387,16 +412,25 @@ def evaluate(
     sim: list[dict],
     evidence: str = "E4",
     safety_case: str | None = None,
+    e3_report: dict | None = None,
     *,
-    e3_domain: dict | None = None,
+    expected_robot: str | None = None,
+    expected_variant: str | None = None,
 ) -> dict:
-    problems = check_claim(site, sim, evidence, safety_case)
+    problems = check_claim(
+        site, sim, evidence, safety_case,
+        e3_report=e3_report,
+        expected_robot=expected_robot,
+        expected_variant=expected_variant,
+    )
+    _, envelope = _envelope_check(site, e3_report, expected_robot, expected_variant)
     report: dict = {
         "tool": "site_pilot_eval",
         "evidence": evidence,
         "safety_case": safety_case,
         "claim_allowed": not problems,
         "claim_blockers": problems,
+        "envelope": envelope,
         "evidence_note": (
             "E4 requires site data. Simulation runs, including Gazebo fleet "
             "checks, are not site evidence and are never relabelled here "
@@ -419,32 +453,15 @@ def evaluate(
         comparisons[name] = {
             "site": {**site_stat, "ci95_interval": site_interval},
             "sim": {**sim_stat, "ci95_interval": sim_interval},
-            "intervals_overlap": (
-                _overlaps(site_interval, sim_interval) if comparable else None
-            ),
+            "intervals_overlap": _overlaps(site_interval, sim_interval) if comparable else None,
         }
 
     paired = _paired(site, sim)
-    envelope = _check_envelope(site, e3_domain)
     flags = _statistical_flags(site, sim, comparisons, paired)
-    if envelope["out_of_envelope_count"] > 0:
-        flags.append({
-            "type": "out_of_envelope",
-            "metric": "e3_domain",
-            "detail": (
-                f"{envelope['out_of_envelope_count']} site mission record(s) exceed "
-                "the E3-validated envelope"
-            ),
-        })
-
     report["kpi_definitions"] = KPI_DEFINITIONS
-    report["summary_kpis"] = {
-        "site": _summary_kpis(site),
-        "sim": _summary_kpis(sim),
-    }
+    report["summary_kpis"] = {"site": _summary_kpis(site), "sim": _summary_kpis(sim)}
     report["kpis"] = comparisons
     report["paired"] = paired
-    report["envelope_check"] = envelope
     report["flags"] = flags
 
     reasons: list[str] = []
@@ -488,34 +505,37 @@ def evaluate(
     return report
 
 
-def _load_e3_domain(path: Path | None) -> dict | None:
-    if path is None:
-        return None
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or not isinstance(data.get("domain"), dict):
-        raise SystemExit(f"{path}: E3 report must contain a 'domain' mapping")
-    return data["domain"]
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("site_log", help="site mission log (JSONL), or '-' for stdin")
     parser.add_argument("--sim", required=True, help="simulation mission log (JSONL)")
-    parser.add_argument("--evidence", required=True, choices=EVIDENCE_LEVELS,
-                        help="evidence level label for the claim")
+    parser.add_argument("--evidence", required=True, choices=EVIDENCE_LEVELS, help="evidence level label")
     parser.add_argument("--safety-case", help="ISO 3691-4 safety-case reference authorising the pilot")
-    parser.add_argument("--e3-report", type=Path,
-                        help="optional E3 campaign report JSON to flag out-of-envelope site missions")
+    parser.add_argument("--e3-report", type=Path, help="E3 campaign report JSON for envelope verification")
+    parser.add_argument("--robot", help="expected robot id matching the E3 report")
+    parser.add_argument("--variant", help="expected robot variant matching the E3 report")
     parser.add_argument("--out", type=Path, help="write JSON report here (default stdout)")
     args = parser.parse_args(argv)
 
-    e3_domain = _load_e3_domain(args.e3_report)
+    e3_document = None
+    if args.e3_report is not None:
+        if not args.e3_report.exists():
+            raise SystemExit(f"E3 report not found: {args.e3_report}")
+        try:
+            e3_document = json.loads(args.e3_report.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise SystemExit(f"E3 report is not valid JSON: {exc}")
+        if not isinstance(e3_document, dict):
+            raise SystemExit("E3 report must be a JSON object")
+
     report = evaluate(
         load_jsonl(args.site_log),
         load_jsonl(args.sim),
         evidence=args.evidence,
         safety_case=args.safety_case,
-        e3_domain=e3_domain,
+        e3_report=e3_document,
+        expected_robot=args.robot,
+        expected_variant=args.variant,
     )
     text = json.dumps(report, indent=2, allow_nan=False)
     if args.out:
