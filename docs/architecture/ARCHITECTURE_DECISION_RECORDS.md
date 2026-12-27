@@ -6,6 +6,7 @@
 > summary and [IMPLEMENTATION_STATUS.md](../engineering/IMPLEMENTATION_STATUS.md) for delivery evidence.
 > Each ADR follows:
 > context/requirements → alternatives → evidence → trade-offs → recommendation → risks → unresolved.
+> Phase numbers in older records are from earlier plans; the [development roadmap](../engineering/DEVELOPMENT_ROADMAP.md#old-numbers) translates them.
 > Numbering continues across the project; these are the architecture-phase ADRs.
 
 ---
@@ -577,7 +578,7 @@ tests of the twin (the page was loaded once by hand with no console errors).
 
 ## ADR-017 — Consolidated operator UI shell, Python 3.12 floor, and language boundary
 
-**Status:** Proposed · **Date:** 2026-12-21 · **Post-pilot review:** 2026-12-26 (remains `Proposed`: Python 3.12 floor migration, single-UI merge, and benchmark-gated Rust triggers have not yet been executed or measured on target `arm64` hardware) · **Context:** [Repository quality audit](../engineering/REPO_QUALITY_AUDIT.md), [Quality roadmap](../engineering/QUALITY_ROADMAP.md), and [Language and runtime strategy](LANGUAGE_AND_RUNTIME_STRATEGY.md)
+**Status:** Proposed · **Date:** 2026-12-21 · **Post-pilot review:** 2026-12-26 (remains `Proposed`: Python 3.12 floor migration, single-UI merge, and benchmark-gated Rust triggers have not yet been executed or measured on target `arm64` hardware) · **Context:** [Repository quality audit](../engineering/REPO_QUALITY_AUDIT.md), [Quality roadmap](../archive/QUALITY_ROADMAP.md), and [Language and runtime strategy](LANGUAGE_AND_RUNTIME_STRATEGY.md)
 
 **Context.** The repository currently serves three overlapping web interfaces (`/`, `/wms`, `/twin`) across two polling APIs (`/api/v1/dashboard/state` and `/api/v1/v2/state`), commits an unverified Vite/React/Three.js bundle alongside `2,912` lines of unmonitored npm lockfile (`ADR-016`), declares a `requires-python = ">=3.10"` floor after Python 3.10 reached end-of-life (`2026-10-01` `[FACT LRS-S01]`), and splits Python/C++ work across `42,909` lines of Python and `1,997` lines of C++ without explicit runtime migration gates `[FACT]`.
 

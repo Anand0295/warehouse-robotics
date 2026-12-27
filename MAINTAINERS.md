@@ -30,7 +30,7 @@ author of every individual file.
 1. Add a line to [CHANGELOG.md](CHANGELOG.md) if a user can notice the change. Name an outside author and link the pull request.
 2. Update [IMPLEMENTATION_STATUS.md](docs/engineering/IMPLEMENTATION_STATUS.md) and the related document if behaviour or evidence changed.
 3. If the change closes an audit finding, add it to the resolution log of the audit.
-4. Remove closed issues from [ROADMAP.md](ROADMAP.md).
+4. Remove closed issues from [ROADMAP.md](ROADMAP.md) and the [development roadmap](docs/engineering/DEVELOPMENT_ROADMAP.md). Give a new issue the milestone of its phase.
 
 Several merges can share one documentation change.
 

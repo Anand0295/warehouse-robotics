@@ -4,7 +4,7 @@ Thank you for considering a contribution to Valtoryn Warehouse Robotics. Contrib
 
 ## Ways to contribute
 
-Bug reports, fixes, tests, reports of wrong documentation, measurements and hardware validation are all welcome. [ROADMAP.md](ROADMAP.md) lists where help is most useful right now, what the maintainers are handling themselves, and what is on hold. New features are paused while the project reduces its quality debt, so for anything larger than a fix, start a [discussion](https://github.com/valtoryn/warehouse-robotics/discussions) or an issue before you write code. Questions go to [SUPPORT.md](SUPPORT.md).
+Bug reports, fixes, tests, reports of wrong documentation, measurements and hardware validation are all welcome. [ROADMAP.md](ROADMAP.md) lists where help is most useful right now, what the maintainers are handling themselves, and what is on hold. The project is in phase 1, which corrects what exists before anything new is added, so for anything larger than a fix that has no issue yet, start a [discussion](https://github.com/valtoryn/warehouse-robotics/discussions) or an issue before you write code. Questions go to [SUPPORT.md](SUPPORT.md).
 
 ## Report a problem
 
@@ -61,7 +61,7 @@ Before making a change:
 
 ## Current engineering focus
 
-The order of work is in [ROADMAP.md](ROADMAP.md): defects from the December 2026 audit first, then milestones for interoperability, fleet size, the operator interface and the drive bench. Work that a milestone or an open issue names can start now. Planners, UI panels, simulated subsystems, ROS packages and dependencies that no milestone mentions need a discussion first. Clean-up steps and their targets are in [docs/engineering/QUALITY_ROADMAP.md](docs/engineering/QUALITY_ROADMAP.md).
+The plan has ten phases, 0 to 9, in [ROADMAP.md](ROADMAP.md), and the project is in phase 1: make the existing software correct. An open issue with the label `help wanted` or `good first issue` can be taken now, also one of a later phase. A step without an issue, and planners, UI panels, simulated subsystems, ROS packages and dependencies that no step names, need a discussion first. The [development roadmap](docs/engineering/DEVELOPMENT_ROADMAP.md) says when each step is done.
 
 ## Local validation
 

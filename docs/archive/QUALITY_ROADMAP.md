@@ -1,9 +1,13 @@
 # Quality-debt remediation roadmap
 
-> **Status:** Active priority (baseline recorded 2026-12-21 at commit `d839f46`, audited in [Repository quality audit](REPO_QUALITY_AUDIT.md)).
+> **Archived 27 December 2026.** This plan is no longer followed. Its phase numbers are not the ones of the current
+> [development roadmap](../engineering/DEVELOPMENT_ROADMAP.md), which contains the steps that were still open and a table of old and new numbers.
+> The text below is unchanged since then, apart from links.
+>
+> **Status:** Active priority (baseline recorded 2026-12-21 at commit `d839f46`, audited in [Repository quality audit](../engineering/REPO_QUALITY_AUDIT.md)).
 > **Purpose:** Reversible steps that bring claims, documents, modules, web pages, media and packaging in line with the evidence.
-> **Place in the plan (24 December 2026):** this is upkeep that runs next to the milestones in [ROADMAP.md](../../ROADMAP.md). Defects from the [December audit](QA_AUDIT_2026-12-25.md) come first, in milestone 1 of the [development roadmap](DEVELOPMENT_ROADMAP.md). The table below is the only place that records the status of these phases.
-> **Evidence tags:** `[FACT]`, `[CALC]`, `[EST]`, `[REC]`, `[UNRESOLVED]` per [Implementation status](IMPLEMENTATION_STATUS.md).
+> **Place in the plan (24 December 2026):** this is upkeep that runs next to the milestones in [ROADMAP.md](../../ROADMAP.md). Defects from the [December audit](../engineering/QA_AUDIT_2026-12-25.md) come first, in milestone 1 of the [development roadmap](../engineering/DEVELOPMENT_ROADMAP.md). The table below is the only place that records the status of these phases.
+> **Evidence tags:** `[FACT]`, `[CALC]`, `[EST]`, `[REC]`, `[UNRESOLVED]` per [Implementation status](../engineering/IMPLEMENTATION_STATUS.md).
 
 ## Current status
 

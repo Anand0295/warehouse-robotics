@@ -508,7 +508,7 @@ def main() -> int:
     all_found = all(prereqs.values())
 
     print("==================================================")
-    print("  Valtoryn Phase 3 Scenario Verification Preflight ")
+    print("  Valtoryn Scenario Verification Preflight ")
     print("==================================================")
     for k, v in prereqs.items():
         print(f"  {k:15s}: {'[OK] FOUND' if v else '[MISSING]'}")
@@ -521,7 +521,7 @@ def main() -> int:
         print("     ros-jazzy-ros-gz ros-jazzy-gz-ros2-control ros-jazzy-navigation2 \\")
         print("     ros-jazzy-nav2-bringup ros-jazzy-slam-toolbox ros-jazzy-behaviortree-cpp && \\")
         print("     python3 tools/run_scenarios.py'")
-        print("Status: Phase 3 simulation cannot be executed on this Windows host.")
+        print("Status: the simulation cannot be executed on this host.")
         return EXIT_ENV_UNAVAILABLE
 
     if args.preflight:

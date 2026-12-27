@@ -140,7 +140,7 @@ is deliberately rejected. The campaign plan is
 
 ## 6. E3 measurement procedure
 
-Prerequisites: Phase 5 acceptance (SP-1), VS-2 ground-truth method selected and calibrated, the
+Prerequisites: bench and vehicle acceptance (SP-1), VS-2 ground-truth method selected and calibrated, the
 parameter registry updated with the measured component data, and a signed test plan naming the
 operating domain. If any is missing, the campaign does not start.
 

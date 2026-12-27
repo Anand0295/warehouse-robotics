@@ -106,7 +106,7 @@ export const api = {
     ),
   runScenario: (scenario_id: string) =>
     request('/v2/scenarios/run', { method: 'POST', body: JSON.stringify({ scenario_id }) }),
-  // Phases 6-12 endpoints
+  // History, fleet, maintenance, order and analytics endpoints
   getReplayFrames: (limit = 180) =>
     request<{ frames: ReplayFrame[]; count: number }>(`/v2/replay/frames?limit=${limit}`),
   getSnapshots: () => request<{ snapshots: SnapshotMeta[]; count: number }>('/v2/snapshots'),

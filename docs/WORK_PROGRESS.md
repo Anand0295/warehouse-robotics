@@ -4,6 +4,14 @@ Newest first. Each entry says what changed and links the pull request; results a
 [IMPLEMENTATION_STATUS.md](engineering/IMPLEMENTATION_STATUS.md), which is the source of truth for what is true now.
 Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRESS_2026_11_12.md).
 
+## 2026-12-27: new roadmap
+
+- The [roadmap](../ROADMAP.md) was written new. It has ten phases, 0 to 9, with ten steps each, from the finished foundation to a pilot in a warehouse. The project is in phase 1. The [development roadmap](engineering/DEVELOPMENT_ROADMAP.md) says when each step is done and translates the old numbers.
+- The quality roadmap is archived. Its open steps are part of the new phases, so there is one plan and one numbering.
+- Every open issue belongs to one step and has the milestone of its phase.
+- Phase numbers of old plans were removed from code, configuration and tests, and a test keeps them out ([#415](https://github.com/valtoryn/warehouse-robotics/issues/415)). The field `phase5_closure` of the site pilot file keeps its name, so existing files stay valid.
+- Paused robots no longer get new orders ([#278](https://github.com/valtoryn/warehouse-robotics/issues/278)). This came with [#393](https://github.com/valtoryn/warehouse-robotics/pull/393) and was checked again today.
+
 ## 2026-12-26: new contributor issues
 
 - The API, the order and inventory code, the command-line tools and the web panels were tested with wrong and unusual input. The problems that had no issue yet are now #394 to #415; each defect in them was reproduced on `main` first.
@@ -35,7 +43,7 @@ What changed for users is in the [changelog](../CHANGELOG.md). This entry covers
 
 ## 2026-12-22: quality roadmap, phases 0 and 1
 
-Work follows [QUALITY_ROADMAP.md](engineering/QUALITY_ROADMAP.md): reduce claims that outrun the evidence before building anything new.
+Work follows [QUALITY_ROADMAP.md](archive/QUALITY_ROADMAP.md): reduce claims that outrun the evidence before building anything new.
 
 - Phase 0: a short "current engineering focus" note in `CONTRIBUTING.md`; clean baseline (CI green on `main`).
 - Phase 1, five pull requests:
@@ -82,4 +90,4 @@ Work follows [QUALITY_ROADMAP.md](engineering/QUALITY_ROADMAP.md): reduce claims
 
 ## Next
 
-The open tasks of milestone 1, then milestones 2 to 5 in the [roadmap](../ROADMAP.md), which can run side by side. Physical hardware validation is not demonstrated; see issues #18 to #23.
+The steps of phase 1 in the [roadmap](../ROADMAP.md). Issues of phases 2 to 6 can be taken at the same time. Physical hardware validation is not demonstrated; see issues #18 to #23.

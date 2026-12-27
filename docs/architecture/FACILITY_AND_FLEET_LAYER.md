@@ -5,7 +5,7 @@
 
 ## 1. Scope and implementation map
 
-Phase 4 adds fleet intelligence (L6) above the single-robot autonomy stack. The current implementation is:
+This layer adds fleet intelligence (L6) above the single-robot autonomy stack. The current implementation is:
 
 | Component | Location | Current status |
 |---|---|---|

@@ -103,9 +103,8 @@ Robot geometry, drivetrain parameters, and component choices include estimates a
 | Document | Purpose |
 |---|---|
 | [Implementation status](docs/engineering/IMPLEMENTATION_STATUS.md) | Authoritative current implementation and evidence summary |
-| [Roadmap](ROADMAP.md) | Six milestones, and tasks sorted by what you know |
-| [Quality roadmap](docs/engineering/QUALITY_ROADMAP.md) | Clean-up steps that bring claims, documents and modules in line with the evidence |
-| [Development roadmap](docs/engineering/DEVELOPMENT_ROADMAP.md) | Milestones with exit criteria, and the long-term phases |
+| [Roadmap](ROADMAP.md) | The ten phases of the project, where it is now, and tasks sorted by what you know |
+| [Development roadmap](docs/engineering/DEVELOPMENT_ROADMAP.md) | Every step of the ten phases, and when it is done |
 | [Product requirements](docs/architecture/PRODUCT_REQUIREMENTS.md) | Requirements with their current status |
 | [System architecture](docs/architecture/SYSTEM_ARCHITECTURE.md) | Platform layers and subsystem boundaries |
 | [Facility and fleet layer](docs/architecture/FACILITY_AND_FLEET_LAYER.md) | Facility model, dispatch, reservations, API, MQTT and simulation |

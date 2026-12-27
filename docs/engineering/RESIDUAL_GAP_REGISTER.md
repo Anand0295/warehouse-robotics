@@ -1,7 +1,7 @@
 # Residual gap register (pre-`v1.0` scope boundary)
 
 > **Status:** Authoritative register of every deferred, open, or blocked item remaining outside `v1.0` software-only scope. No item below may be claimed complete until its blocking dependency resolves with traceable evidence.
-> **Related:** [ROADMAP.md](../../ROADMAP.md), [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md), [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md), [V1_RELEASE_CRITERIA.md](V1_RELEASE_CRITERIA.md).
+> **Related:** [ROADMAP.md](../../ROADMAP.md), [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md#groundwork-for-later-phases) (which step closes which gap), [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md), [V1_RELEASE_CRITERIA.md](V1_RELEASE_CRITERIA.md).
 
 ## 1. Gap register
 
@@ -21,7 +21,7 @@
 | `GAP-12` | Collision monitor active reaction test in Gazebo | `#282` | `future_work` | Deferred | Scenario run with before/after Gazebo evidence |
 | `GAP-13` | Dead-master heartbeat stop & bus-off / controlled-stop fault tests | `#266`–`#268`, `#334`, `#335`, `#338` | `future_work` | Deferred | Virtual-bus fault injection + ADR comparing against `ros2_canopen` |
 | `GAP-14` | Config B / Config C `/scan_rear` Nav2 costmap wiring & Gazebo runs | `HARDWARE_ABSTRACTION.md` | `future_work` | Deferred | Extend `gen_launch.py` + run weekly Gazebo for dual-LiDAR configs |
-| `GAP-15` | Non-differential chassis (mecanum/omni/Ackermann/swerve) & active payload actuators | `DEVELOPMENT_ROADMAP.md` Phase 7 | `future_work` | Yes | New controllers, kinematics adapters, actuators, fail-closed replacement |
+| `GAP-15` | Non-differential chassis (mecanum/omni/Ackermann/swerve) & active payload actuators | `DEVELOPMENT_ROADMAP.md` phase 8 | `future_work` | Yes | New controllers, kinematics adapters, actuators, fail-closed replacement |
 | `GAP-16` | Unified operator web UI, 320 px layout, auth on `/twin`, HTTP `/v2` validation | `#270`–`#272`, `#317`, `#318`, `#321`, `#350`, `#352` | `future_work` | Deferred | Maintainer-led UI consolidation & OpenAPI schema |
 | `GAP-17` | Upstream RMF/LIF import checks & real WMS contract validation | `IMPLEMENTATION_STATUS.md` | `live_system` | Yes | Run upstream traffic-editor/RMF tools and real WMS integration |
 | `GAP-18` | Multi-host coordinator HA, database persistence, secret rotation, physical multi-site deploy | `FLEET_SCALE_AND_MULTI_SITE.md` | `future_work` | Yes | Distributed architecture ADR & staging environment |

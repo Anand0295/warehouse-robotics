@@ -10,7 +10,7 @@ evidence. The supervised physical procedure — safety perimeter, E-stop / STO /
 protective-scanner prerequisites, supervised-only flags and rollback — is in
 [DRIVE_BENCH_BRINGUP_RUNBOOK.md](DRIVE_BENCH_BRINGUP_RUNBOOK.md).
 
-This document is the executable form of the Phase 5 bench checklist in
+This document is the executable form of the bench checklist (roadmap step 6.8) in
 [issue #18](https://github.com/valtoryn/warehouse-robotics/issues/18): what to
 connect, what to run, what each check proves, and how a per-drive conformance
 record turns into parameter-registry entries. Context and the decision itself
