@@ -69,6 +69,9 @@ class TwinEngineBase:
         # Robots that were already paused (operator pause, VDA startPause, maintenance) when an
         # e-stop took hold of them: clearing the e-stop must not resume those.
         self._paused_before_estop: set[str] = set()
+        # Robots that were already paused (operator pause, VDA startPause) before entering
+        # maintenance: completing maintenance must keep that pause in place.
+        self._paused_before_maintenance: set[str] = set()
         # Dynamic blocks this engine wrote to the coordinator, with any pre-existing entry it
         # shadowed, so syncing obstacles never wipes blocks that came from elsewhere.
         self._synced_blocks: dict[str, dict[str, str | None]] = {"edges": {}, "nodes": {}}
