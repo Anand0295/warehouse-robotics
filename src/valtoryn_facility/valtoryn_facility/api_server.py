@@ -22,6 +22,15 @@ from typing import Any, Callable
 from .api_auth import ADMIN_SCOPE, Credential, validate_credentials
 from .api_http import FleetApiHandler
 from .order_service import OrderService
+from .state_io import _fsync_directory as fsync_directory
+
+
+def _shared_file_mode(path: Path) -> int:
+    """The mode the bucket file keeps: its own if it exists, else the usual 0644."""
+    try:
+        return path.stat().st_mode & 0o777
+    except OSError:
+        return 0o644
 
 
 class FleetApiServer(ThreadingHTTPServer):
@@ -153,17 +162,22 @@ class FleetApiServer(ThreadingHTTPServer):
             self._buckets[str(key)] = (tokens, mono - age)
 
     def _flush_buckets(self, now: float) -> None:
-        """Persist rate-limit buckets at most once per second."""
+        """Persist rate-limit buckets at most once per second.
+
+        The write goes to a uniquely named temporary file in the target
+        directory, so two servers sharing one path never share it, and the
+        caller's lock is not held while the disk is written."""
         path = self._bucket_path
         if path is None or now - self._bucket_flush_at < 1.0:
             return
         self._bucket_flush_at = now
         wall = time.time()
+        with self._buckets_lock:
+            buckets = dict(self._buckets)
         document = {
             "version": 2,
             "buckets": {
-                key: [t, wall - (now - last)]
-                for key, (t, last) in self._buckets.items()
+                key: [t, wall - (now - last)] for key, (t, last) in buckets.items()
             },
         }
         tmp_name = None
@@ -175,6 +189,7 @@ class FleetApiServer(ThreadingHTTPServer):
                 handle.write(json.dumps(document))
                 handle.flush()
                 os.fsync(handle.fileno())
+            os.chmod(tmp_name, _shared_file_mode(path))
             os.replace(tmp_name, path)
         except OSError:
             if tmp_name is not None:
@@ -182,6 +197,8 @@ class FleetApiServer(ThreadingHTTPServer):
                     os.unlink(tmp_name)
                 except OSError:
                     pass
+            return
+        fsync_directory(path.parent)
 
 
 def make_server(

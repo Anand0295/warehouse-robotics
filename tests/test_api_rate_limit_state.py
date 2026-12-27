@@ -175,6 +175,32 @@ class ConcurrentWriterTests(unittest.TestCase):
             self.assertEqual(len(seen), 2)
             self.assertNotEqual(seen[0], seen[1])
 
+    def test_the_bucket_file_keeps_the_mode_other_servers_need(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "buckets.json"
+            path.write_text('{"version": 2, "buckets": {}}', encoding="utf-8")
+            os.chmod(path, 0o640)
+            server = make_server()
+            server._bucket_path = path
+            server._buckets = {"10.0.0.1": (0.0, time.monotonic())}
+            server._bucket_flush_at = 0.0
+            server._flush_buckets(1000.0)
+            server.server_close()
+
+            self.assertEqual(path.stat().st_mode & 0o777, 0o640)
+
+    def test_a_new_bucket_file_is_readable_beyond_the_owner(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "buckets.json"
+            server = make_server()
+            server._bucket_path = path
+            server._buckets = {"10.0.0.1": (0.0, time.monotonic())}
+            server._bucket_flush_at = 0.0
+            server._flush_buckets(1000.0)
+            server.server_close()
+
+            self.assertEqual(path.stat().st_mode & 0o777, 0o644)
+
 
 if __name__ == "__main__":
     unittest.main()
