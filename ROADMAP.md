@@ -45,7 +45,7 @@ You do not need a robot. Most of the open work needs only Python and a laptop.
 | Writing and design decisions | [ADR for the MQTT broker](https://github.com/valtoryn/warehouse-robotics/issues/226) · [ADR for the C++ JSON parser](https://github.com/valtoryn/warehouse-robotics/issues/227) · [ADR for the HTTP server](https://github.com/valtoryn/warehouse-robotics/issues/228) · [Differential-drive assumptions](https://github.com/valtoryn/warehouse-robotics/issues/346) |
 | Drives, sensors, a test bench | [CAN bench](https://github.com/valtoryn/warehouse-robotics/issues/18) · [IMU](https://github.com/valtoryn/warehouse-robotics/issues/19) · [Safety channel](https://github.com/valtoryn/warehouse-robotics/issues/20) |
 
-Everything else is under [good first issue](https://github.com/valtoryn/warehouse-robotics/labels/good%20first%20issue) and [help wanted](https://github.com/valtoryn/warehouse-robotics/labels/help%20wanted). Labels also show the part of the project: [api](https://github.com/valtoryn/warehouse-robotics/labels/area%3A%20api), [fleet](https://github.com/valtoryn/warehouse-robotics/labels/area%3A%20fleet), [vda5050](https://github.com/valtoryn/warehouse-robotics/labels/area%3A%20vda5050), [web](https://github.com/valtoryn/warehouse-robotics/labels/area%3A%20web), [drive](https://github.com/valtoryn/warehouse-robotics/labels/area%3A%20drive), [simulation](https://github.com/valtoryn/warehouse-robotics/labels/area%3A%20simulation), [tools](https://github.com/valtoryn/warehouse-robotics/labels/area%3A%20tools) and [hardware](https://github.com/valtoryn/warehouse-robotics/labels/area%3A%20hardware). Each phase has a [milestone](https://github.com/valtoryn/warehouse-robotics/milestones) with its issues.
+Everything else is under [good first issue](https://github.com/valtoryn/warehouse-robotics/labels/good%20first%20issue) and [help wanted](https://github.com/valtoryn/warehouse-robotics/labels/help%20wanted). Labels also show the part of the project: [api](https://github.com/valtoryn/warehouse-robotics/labels/area%3A%20api), [fleet](https://github.com/valtoryn/warehouse-robotics/labels/area%3A%20fleet), [vda5050](https://github.com/valtoryn/warehouse-robotics/labels/area%3A%20vda5050), [web](https://github.com/valtoryn/warehouse-robotics/labels/area%3A%20web), [drive](https://github.com/valtoryn/warehouse-robotics/labels/area%3A%20drive), [simulation](https://github.com/valtoryn/warehouse-robotics/labels/area%3A%20simulation), [tools](https://github.com/valtoryn/warehouse-robotics/labels/area%3A%20tools) and [hardware](https://github.com/valtoryn/warehouse-robotics/labels/area%3A%20hardware). Each phase has a [milestone](https://github.com/valtoryn/warehouse-robotics/milestones) with its issues, and a tracking issue for questions about the phase.
 
 Comment on an issue before you start. Reviewing a pull request or reproducing a bug helps as much as writing code. If you find a problem that has no issue yet, [report it](CONTRIBUTING.md#report-a-problem).
 
@@ -68,7 +68,7 @@ The repository contains one software stack from order to simulated wheel. This i
 
 ## Phase 1: Software that can be trusted
 
-Correct what exists before the project grows. A command does what it says, wrong input is refused, and a check that could not run fails. [Details](docs/engineering/DEVELOPMENT_ROADMAP.md#phase-1-software-that-can-be-trusted) · [Issues](https://github.com/valtoryn/warehouse-robotics/milestone/1)
+Correct what exists before the project grows. A command does what it says, wrong input is refused, and a check that could not run fails. [Details](docs/engineering/DEVELOPMENT_ROADMAP.md#phase-1-software-that-can-be-trusted) · [Issues](https://github.com/valtoryn/warehouse-robotics/milestone/1) · [Tracking issue](https://github.com/valtoryn/warehouse-robotics/issues/428)
 
 The most serious audit findings are fixed: one component commands the wheels in simulation, cancelled orders stay cancelled, and most checks fail when evidence is missing.
 
@@ -91,7 +91,7 @@ No new planner, page, ROS package or simulated subsystem is added in this phase.
 
 ## Phase 2: Works with other systems
 
-Another fleet controller or warehouse system can use Valtoryn without knowing its code. [Details](docs/engineering/DEVELOPMENT_ROADMAP.md#phase-2-works-with-other-systems) · [Issues](https://github.com/valtoryn/warehouse-robotics/milestone/2)
+Another fleet controller or warehouse system can use Valtoryn without knowing its code. [Details](docs/engineering/DEVELOPMENT_ROADMAP.md#phase-2-works-with-other-systems) · [Issues](https://github.com/valtoryn/warehouse-robotics/milestone/2) · [Tracking issue](https://github.com/valtoryn/warehouse-robotics/issues/347)
 
 | Step | What it is about | Needs |
 |---|---|---|
@@ -110,7 +110,7 @@ Another fleet controller or warehouse system can use Valtoryn without knowing it
 
 ## Phase 3: Many robots in simulation
 
-More robots do more work. The coordinator stays fast, uses the free lanes and recovers from failures. [Details](docs/engineering/DEVELOPMENT_ROADMAP.md#phase-3-many-robots-in-simulation) · [Issues](https://github.com/valtoryn/warehouse-robotics/milestone/3)
+More robots do more work. The coordinator stays fast, uses the free lanes and recovers from failures. [Details](docs/engineering/DEVELOPMENT_ROADMAP.md#phase-3-many-robots-in-simulation) · [Issues](https://github.com/valtoryn/warehouse-robotics/milestone/3) · [Tracking issue](https://github.com/valtoryn/warehouse-robotics/issues/348)
 
 | Step | What it is about | Needs |
 |---|---|---|
@@ -129,7 +129,7 @@ More robots do more work. The coordinator stays fast, uses the free lanes and re
 
 ## Phase 4: One operator interface
 
-An operator can see what happens, act on it and trust what the page shows. One page replaces three. [Details](docs/engineering/DEVELOPMENT_ROADMAP.md#phase-4-one-operator-interface) · [Issues](https://github.com/valtoryn/warehouse-robotics/milestone/4)
+An operator can see what happens, act on it and trust what the page shows. One page replaces three. [Details](docs/engineering/DEVELOPMENT_ROADMAP.md#phase-4-one-operator-interface) · [Issues](https://github.com/valtoryn/warehouse-robotics/milestone/4) · [Tracking issue](https://github.com/valtoryn/warehouse-robotics/issues/350)
 
 | Step | What it is about | Needs |
 |---|---|---|
@@ -148,7 +148,7 @@ An operator can see what happens, act on it and trust what the page shows. One p
 
 ## Phase 5: Autonomy in physics simulation
 
-The behavior of the whole robot is tested in physics simulation, including what goes wrong, before any hardware is bought or moved. [Details](docs/engineering/DEVELOPMENT_ROADMAP.md#phase-5-autonomy-in-physics-simulation) · [Issues](https://github.com/valtoryn/warehouse-robotics/milestone/5)
+The behavior of the whole robot is tested in physics simulation, including what goes wrong, before any hardware is bought or moved. [Details](docs/engineering/DEVELOPMENT_ROADMAP.md#phase-5-autonomy-in-physics-simulation) · [Issues](https://github.com/valtoryn/warehouse-robotics/milestone/5) · [Tracking issue](https://github.com/valtoryn/warehouse-robotics/issues/351)
 
 | Step | What it is about | Needs |
 |---|---|---|
@@ -169,7 +169,7 @@ Passing in simulation is never a proof of safety or of physical performance.
 
 ## Phase 6: Drives, sensors and electronics on the bench
 
-First make the drive software correct on the virtual bus. Then connect real drives, sensors and the robot computer on a bench, where nothing can drive away. [Details](docs/engineering/DEVELOPMENT_ROADMAP.md#phase-6-drives-sensors-and-electronics-on-the-bench) · [Issues](https://github.com/valtoryn/warehouse-robotics/milestone/6)
+First make the drive software correct on the virtual bus. Then connect real drives, sensors and the robot computer on a bench, where nothing can drive away. [Details](docs/engineering/DEVELOPMENT_ROADMAP.md#phase-6-drives-sensors-and-electronics-on-the-bench) · [Issues](https://github.com/valtoryn/warehouse-robotics/milestone/6) · [Tracking issue](https://github.com/valtoryn/warehouse-robotics/issues/349)
 
 | Step | What it is about | Needs |
 |---|---|---|
@@ -190,7 +190,7 @@ The physical CAN path stays blocked by default until step 6.8 is recorded.
 
 ## Phase 7: First physical robot
 
-Build the first reference robot, with a safety system that does not depend on ROS, and measure what it really does. [Details](docs/engineering/DEVELOPMENT_ROADMAP.md#phase-7-first-physical-robot) · [Issues](https://github.com/valtoryn/warehouse-robotics/milestone/7)
+Build the first reference robot, with a safety system that does not depend on ROS, and measure what it really does. [Details](docs/engineering/DEVELOPMENT_ROADMAP.md#phase-7-first-physical-robot) · [Issues](https://github.com/valtoryn/warehouse-robotics/milestone/7) · [Tracking issue](https://github.com/valtoryn/warehouse-robotics/issues/429)
 
 | Step | What it is about | Needs |
 |---|---|---|
@@ -211,7 +211,7 @@ No operation near people. Measuring a robot is not a safety certification.
 
 ## Phase 8: Modular platform
 
-Show that the platform is modular: a different robot is a configuration and a module, not a copy of the software. [Details](docs/engineering/DEVELOPMENT_ROADMAP.md#phase-8-modular-platform) · [Issues](https://github.com/valtoryn/warehouse-robotics/milestone/8)
+Show that the platform is modular: a different robot is a configuration and a module, not a copy of the software. [Details](docs/engineering/DEVELOPMENT_ROADMAP.md#phase-8-modular-platform) · [Issues](https://github.com/valtoryn/warehouse-robotics/milestone/8) · [Tracking issue](https://github.com/valtoryn/warehouse-robotics/issues/430)
 
 | Step | What it is about | Needs |
 |---|---|---|
@@ -232,7 +232,7 @@ Modules that affect motion or safety are changed only when the robot is switched
 
 ## Phase 9: Pilot site and version 1.0
 
-Use the system in one real warehouse under agreed conditions, learn from it, and publish a version with stable interfaces. [Details](docs/engineering/DEVELOPMENT_ROADMAP.md#phase-9-pilot-site-and-version-10) · [Issues](https://github.com/valtoryn/warehouse-robotics/milestone/9)
+Use the system in one real warehouse under agreed conditions, learn from it, and publish a version with stable interfaces. [Details](docs/engineering/DEVELOPMENT_ROADMAP.md#phase-9-pilot-site-and-version-10) · [Issues](https://github.com/valtoryn/warehouse-robotics/milestone/9) · [Tracking issue](https://github.com/valtoryn/warehouse-robotics/issues/431)
 
 | Step | What it is about | Needs |
 |---|---|---|
