@@ -12,6 +12,11 @@ Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRES
 - Phase numbers of old plans were removed from code, configuration and tests, and a test keeps them out ([#415](https://github.com/valtoryn/warehouse-robotics/issues/415)). The field `phase5_closure` of the site pilot file keeps its name, so existing files stay valid.
 - Paused robots no longer get new orders ([#278](https://github.com/valtoryn/warehouse-robotics/issues/278)). This came with [#393](https://github.com/valtoryn/warehouse-robotics/pull/393) and was checked again today.
 
+## 2026-12-27: contributor changes
+
+- h55n fixed the shared temporary file of the rate-limit data ([#435](https://github.com/valtoryn/warehouse-robotics/pull/435)). This closes audit finding `PY-15`.
+- dantebo3010 added the first direct tests for the link, citation and structure rules of `tools/check_docs.py` ([#233](https://github.com/valtoryn/warehouse-robotics/pull/233)).
+
 ## 2026-12-26: new contributor issues
 
 - The API, the order and inventory code, the command-line tools and the web panels were tested with wrong and unusual input. The problems that had no issue yet are now #394 to #415; each defect in them was reproduced on `main` first.
