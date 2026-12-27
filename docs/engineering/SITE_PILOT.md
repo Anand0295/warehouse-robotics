@@ -2,11 +2,11 @@
 
 > **Status:** Protocol defined, tooling implemented (readiness gate validates the E3 report
 > and envelope; evaluation enforces the E3 envelope), pilot **not executed**. Blocked on the
-> physical vehicle (Phase 5 hardware issues #18–#20), site access, and the ISO 3691-4
+> physical vehicle (phases 6 and 7, issues #18–#20), site access, and the ISO 3691-4
 > safety-case workstream output. No site evidence exists in this repository.
 > **Basis:** [VALIDATION_STRATEGY.md](VALIDATION_STRATEGY.md) sections 3–4 (E4 = matched mission
 > KPIs vs logged fleet operation; F19 throughput, F20 paired task validation),
-> [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) Phase 6.
+> [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) step 9.7.
 
 ## 1. What E4 is, and what it is not
 
@@ -29,7 +29,7 @@ E4 is **not** any of the following, and this protocol never claims them:
 
 | ID | Prerequisite | Evidence expected |
 |---|---|---|
-| SP-1 | Phase 5 vehicle acceptance met: HIL loop stable, E2 component data collected, safety state consumed on the real channel | Phase 5 closure record; issues #18–#20 closed with bench evidence |
+| SP-1 | Bench and vehicle acceptance met: HIL loop stable, E2 component data collected, safety state consumed on the real channel | Bench closure record (`phase5_closure`, a field name from an earlier plan); issues #18–#20 closed with bench evidence |
 | SP-2 | Physical E3 vehicle validation completed for the variant used at site | `tools/e3_campaign.py` report validated by `tools/e3_report.py` (`schemas/e3-report.schema.json`): labelled `E3`, status `pass`, >= 5 repeats per condition and scored metric, ground-truth calibration/uncertainty/clock sync (VS-2), measured passing thresholds, passing fault-injection checks, fresh (`generated_at` within `--max-e3-age-days`), and signed (`signature`) |
 | SP-3 | Written site agreement: area, hours, task mix, supervision, exclusion zones, emergency stop ownership | Signed site document |
 | SP-4 | ISO 3691-4 safety-case workstream sign-off for the pilot's operating domain; any deployment claim requires that workstream's output | Safety-case reference passed to the tool as `--safety-case` |
@@ -188,9 +188,9 @@ The verdict uses both the marginal KPI intervals and the paired per-task differe
 
 ## 7. Exit criteria, issue mapping, and open items
 
-The Phase 6 E4 item closes when: SP-G1..SP-G4 pass, a site report exists with the E4 label and
+Step 9.7 of the roadmap closes when: SP-G1..SP-G4 pass, a site report exists with the E4 label and
 its safety-case reference, F-dimension thresholds for the validated domain are recorded, and the
-domain bounds are written into the validation record. Until then Phase 6 remains open and no
+domain bounds are written into the validation record. Until then the step remains open and no
 site, safety or deployment claim is made anywhere in the documentation.
 
 | Issue | Relevance to E4 site pilot |

@@ -82,7 +82,7 @@ class PullRequestAndOwnersTests(unittest.TestCase):
 class AgentGuidanceTests(unittest.TestCase):
     def test_agents_md_points_at_the_owner_rules_and_states_the_core_rules(self):
         body = text("AGENTS.md")
-        for needle in ("CLAUDE.md", "ROADMAP.md", "CONTRIBUTING.md", "QUALITY_ROADMAP.md", "python-checks.sh",
+        for needle in ("CLAUDE.md", "ROADMAP.md", "CONTRIBUTING.md", "DEVELOPMENT_ROADMAP.md", "python-checks.sh",
                        "Co-authored-by", "force-push", "physically validated", "fail closed"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, body)

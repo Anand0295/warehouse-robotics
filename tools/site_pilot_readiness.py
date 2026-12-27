@@ -34,7 +34,7 @@ DEFAULT_FAULT_MATRIX = ROOT / "docs" / "engineering" / "FAULT_REACTION_MATRIX.md
 DEFAULT_MAX_E3_AGE_DAYS = 180
 
 PREREQUISITES = (
-    ("SP-1", "phase5_closure", "Phase 5 closure record"),
+    ("SP-1", "phase5_closure", "Bench closure record"),
     ("SP-2", "e3_report", "E3 vehicle validation for this variant"),
     ("SP-3", "site_agreement", "signed site agreement"),
     ("SP-4", "safety_case", "ISO 3691-4 safety-case reference"),

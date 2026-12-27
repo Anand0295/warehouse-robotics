@@ -217,7 +217,7 @@ class V2RoutesMixin(_Host):
         except KeyError as exc:
             raise ApiError(404, "NOT_FOUND", str(exc)) from exc
 
-    # ---- Phases 6-12 handlers ------------------------------------------
+    # ---- History, fleet, maintenance, order and analytics handlers -----
     def get_v2_analytics_export(self, match, body, query) -> None:
         data = self.service.twin.export_analytics_csv()
         self._send_raw(

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for Phase 5 commissioning tools.
+"""Unit tests for the commissioning tools.
 
 Covers:
   - allan_variance: uniform-sampling check, Allan deviation of white noise

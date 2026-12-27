@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""UMBmark-style systematic odometry calibration (Phase 5 commissioning).
+"""UMBmark-style systematic odometry calibration for commissioning.
 
 Estimates the systematic odometry error parameters of a drive train from
 recorded runs, following the UMBmark error model:
