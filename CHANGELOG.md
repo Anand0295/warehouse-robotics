@@ -75,6 +75,7 @@ Tools
 
 - `run_scenarios.py --runs` with a simulation that is already running resets the robot's position estimate between runs, and prints a warning when that fails. Before, the reset message was malformed and the error was hidden. Not yet run in a live simulation. ([#373](https://github.com/valtoryn/warehouse-robotics/pull/373))
 - The ROS and Gazebo check launchers work from a folder whose name has spaces or shell characters, and do not run such a name as a command. ([#371](https://github.com/valtoryn/warehouse-robotics/pull/371))
+- A facility map with NaN or infinite numbers is refused, by `check_facility.py` and when the map is loaded. A map with the wrong shape gives a readable error; it ended in a traceback before. (Djekia, [#450](https://github.com/valtoryn/warehouse-robotics/pull/450))
 - `check_params.py` uses the path it is given. (Nurik0016, [#234](https://github.com/valtoryn/warehouse-robotics/pull/234))
 - `check_params.py` prints a readable error for broken YAML, a file it cannot read and a directory. All errors go to stderr; schema errors went to stdout before. (Nurik0016, [#381](https://github.com/valtoryn/warehouse-robotics/pull/381))
 - `check_params.py` refuses a file whose `parameters` is missing or not a list, and entries that are not mappings, with or without `jsonschema` installed. (Nurik0016, [#387](https://github.com/valtoryn/warehouse-robotics/pull/387))
