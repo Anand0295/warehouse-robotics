@@ -60,6 +60,7 @@ HTTP API and server
 - A maintenance fault or service job for an unknown robot returns 404, and an id that is not text returns 400. Before, both were recorded. (tsomoore, [#364](https://github.com/valtoryn/warehouse-robotics/pull/364))
 - Adding or replenishing an item without a valid `sku` returns 400. An unknown SKU still returns 404 when replenishing. (DankOMaster, [#289](https://github.com/valtoryn/warehouse-robotics/pull/289); osamaPY, [#288](https://github.com/valtoryn/warehouse-robotics/pull/288))
 - Two API servers that share one `--rate-limit-path` no longer write the same temporary file, a slow disk no longer blocks other requests, and an existing file keeps its permissions. (h55n, [#435](https://github.com/valtoryn/warehouse-robotics/pull/435))
+- Adding an obstacle with an edge or node id that is unknown, `null` or not text returns 400 and names the field. Before, some of these returned 500, and unknown ids were ignored. (Djekia, [#433](https://github.com/valtoryn/warehouse-robotics/pull/433))
 - An empty, missing or unreadable token file stops the server with one clear line. (osamaPY, [#355](https://github.com/valtoryn/warehouse-robotics/pull/355))
 
 ROS 2 and simulation
