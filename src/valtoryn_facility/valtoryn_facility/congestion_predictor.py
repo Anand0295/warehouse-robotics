@@ -158,13 +158,13 @@ class CongestionPredictor:
 
             # 1. Instantaneous zone density & speed.
             present: Counter[str] = Counter()
-            speed_sums: Counter[str] = Counter()
+            speed_sums: dict[str, float] = {}
             for rid, nid in robot_nodes.items():
                 if not nid:
                     continue
                 z = aisle_label_for_node(nid)
                 present[z] += 1
-                speed_sums[z] += max(0.0, float(robot_speeds.get(rid, 0.0)))
+                speed_sums[z] = speed_sums.get(z, 0.0) + max(0.0, float(robot_speeds.get(rid, 0.0)))
 
             # 2. Short-horizon route inflow per zone and per edge.
             inflow_zone: Counter[str] = Counter()
@@ -188,7 +188,7 @@ class CongestionPredictor:
             for z, zm in self._zones.items():
                 cnt = present[z]
                 inc = inflow_zone[z]
-                avg_spd = (speed_sums[z] / cnt) if cnt else 0.0
+                avg_spd = (speed_sums.get(z, 0.0) / cnt) if cnt else 0.0
                 prev_w = self._prev_waits.get(z, 0)
                 cur_w = int(aisle_waits.get(z, 0))
                 wait_delta = max(0, cur_w - prev_w)

@@ -103,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
     base_agg = aggregate(base_rows)
     opt_agg = aggregate(opt_rows)
 
-    report = {
+    report: dict[str, Any] = {
         "evidence": "simulated",
         "disclaimer": "Deterministic software simulation measurement only; no physical hardware, ROS 2, or Gazebo involved.",
         "host": {
