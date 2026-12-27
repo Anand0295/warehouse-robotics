@@ -147,6 +147,11 @@ ROUTE_SCOPES = {
     "post_v2_oms_create": (WMS_SCOPE, OPERATOR_SCOPE),
     "post_v2_oms_cancel": (WMS_SCOPE, OPERATOR_SCOPE),
     "post_v2_oms_retry": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_fulfillment_order_create": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_fulfillment_order_cancel": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_fulfillment_order_retry": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_fulfillment_station_availability": (OPERATOR_SCOPE,),
+    "post_v2_fulfillment_scenario_run": (OPERATOR_SCOPE,),
 }
 
 # State-changing routes that deliberately need no scope: they only compute an answer.
