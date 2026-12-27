@@ -7,9 +7,12 @@ import { pct } from '../format';
 export function AnalyticsPanel() {
   const state = useTwinStore((s) => s.state);
   const [windowFilter, setWindowFilter] = useState<'all' | '60s' | '300s'>('all');
+  const [zoneFilter, setZoneFilter] = useState('');
+  const [robotFilter, setRobotFilter] = useState('');
   if (!state) return <div className="p-3 text-xs text-slate-400">Loading analytics…</div>;
 
   const an = state.analytics;
+  const intel = state.intelligence;
   const maxCong = Math.max(10, ...an.congestion_by_aisle.map((a) => a.score));
   const maxBucket = Math.max(1, ...an.throughput_timeline.map((b) => b.completed));
   const trends = (an.historical_trends ?? []).filter((pt) => {
@@ -17,6 +20,12 @@ export function AnalyticsPanel() {
     if (windowFilter === '300s') return pt.sim_time >= an.sim_time - 300;
     return true;
   });
+  const filteredZones = (intel?.congestion.zones ?? []).filter(
+    (z) => !zoneFilter || z.zone === zoneFilter
+  );
+  const filteredRobots = (an.robot_comparison ?? []).filter(
+    (rc) => !robotFilter || rc.robot_id === robotFilter
+  );
 
   return (
     <div className="space-y-3 text-xs">
@@ -45,6 +54,22 @@ export function AnalyticsPanel() {
         </a>
       </div>
 
+      {/* Robot & Zone Filters */}
+      <div className="grid grid-cols-2 gap-1.5">
+        <select value={robotFilter} onChange={(e) => setRobotFilter(e.target.value)} className="rounded border border-slate-700 bg-slate-900 px-2 py-1 font-mono text-[10px]">
+          <option value="">All Robots</option>
+          {(an.robot_comparison ?? []).map((rc) => (
+            <option key={rc.robot_id} value={rc.robot_id}>{rc.robot_id}</option>
+          ))}
+        </select>
+        <select value={zoneFilter} onChange={(e) => setZoneFilter(e.target.value)} className="rounded border border-slate-700 bg-slate-900 px-2 py-1 font-mono text-[10px]">
+          <option value="">All Zones</option>
+          {(intel?.zone_labels ?? []).map((z) => (
+            <option key={z} value={z}>{z}</option>
+          ))}
+        </select>
+      </div>
+
       {/* KPI Grid */}
       <div className="grid grid-cols-2 gap-1.5">
         {[
@@ -52,10 +77,10 @@ export function AnalyticsPanel() {
           { k: 'Avg Delivery', v: `${an.avg_delivery_time_s}s`, c: 'text-emerald-300' },
           { k: 'Utilization', v: `${an.fleet_utilization_pct}%`, c: 'text-blue-300' },
           { k: 'Robot Uptime', v: pct(an.avg_uptime_pct), c: 'text-emerald-300' },
-          { k: 'Delivery Success', v: pct(an.delivery_success_rate_pct), c: 'text-cyan-200' },
-          { k: 'Fulfillment Eff.', v: pct(an.order_fulfillment_efficiency_pct), c: 'text-purple-300' },
-          { k: 'Traction Energy', v: `${an.traction_energy_wh} Wh`, c: 'text-amber-300' },
-          { k: 'Standby Energy', v: `${an.idle_energy_wh} Wh`, c: 'text-amber-200' },
+          { k: 'Active / Idle / Off', v: `${state.overview.active_robots}/${state.overview.idle_robots}/${intel?.offline_robots ?? 0}`, c: 'text-cyan-200' },
+          { k: 'Done / Active / Fail', v: `${an.tasks_completed}/${an.tasks_active}/${intel?.failed_tasks ?? 0}`, c: 'text-purple-300' },
+          { k: 'Total Distance', v: `${an.total_distance_m}m`, c: 'text-sky-300' },
+          { k: 'Battery Avg / Min', v: intel ? `${intel.battery.avg_pct}% / ${intel.battery.min_pct}%` : 'n/a', c: 'text-amber-300' },
           { k: 'Route Efficiency', v: pct(an.route_efficiency_pct), c: 'text-emerald-300' },
         ].map((item) => (
           <div key={item.k} className="rounded-lg border border-slate-800/90 bg-[#080d16] p-2">
@@ -64,6 +89,80 @@ export function AnalyticsPanel() {
           </div>
         ))}
       </div>
+
+      {/* Predictive Congestion Severity */}
+      {intel && (
+        <div className="rounded-lg border border-cyan-500/25 bg-[#080d16] p-2.5">
+          <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-cyan-300">
+            <span>Predicted Congestion ({intel.congestion.lookahead_seconds}s)</span>
+            <span className="font-mono text-[9px] text-slate-400">
+              reroutes:{intel.routing.reroute_count} · conflicts:{intel.routing.active_conflicts}
+            </span>
+          </div>
+          <div className="mb-1.5 flex gap-1 font-mono text-[9px]">
+            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-300">LOW:{intel.congestion.severity_counts.LOW}</span>
+            <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-300">MED:{intel.congestion.severity_counts.MEDIUM}</span>
+            <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-300">HIGH:{intel.congestion.severity_counts.HIGH}</span>
+            <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-rose-300">CRIT:{intel.congestion.severity_counts.CRITICAL}</span>
+          </div>
+          <div className="space-y-1">
+            {filteredZones.slice(0, 5).map((z) => (
+              <div key={z.zone} className="flex items-center justify-between font-mono text-[9px]">
+                <span className="text-slate-300">{z.zone}</span>
+                <span className={z.severity === 'CRITICAL' ? 'text-rose-400' : z.severity === 'HIGH' ? 'text-amber-300' : z.severity === 'MEDIUM' ? 'text-sky-300' : 'text-emerald-300'}>
+                  {z.severity} ({z.current_score}→{z.predicted_score}) · {z.robots_present}r/+ {z.incoming_robots}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Live Fulfillment & Packing Station Metrics */}
+      {state.fulfillment_metrics && (
+        <div className="rounded-lg border border-cyan-500/25 bg-[#080d16] p-2.5">
+          <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-cyan-300">
+            Order Fulfillment KPIs
+          </div>
+          <div className="grid grid-cols-2 gap-1 font-mono text-[10px] text-slate-300">
+            <span>Total Orders: {state.fulfillment_metrics.total_orders}</span>
+            <span>Pending: {state.fulfillment_metrics.pending_orders}</span>
+            <span>Active: {state.fulfillment_metrics.orders_in_fulfillment}</span>
+            <span>Completed: {state.fulfillment_metrics.completed_orders}</span>
+            <span>Failed: {state.fulfillment_metrics.failed_orders}</span>
+            <span>Orders/hr: {state.fulfillment_metrics.orders_per_hour}</span>
+            <span>Avg Fulfill: {state.fulfillment_metrics.avg_fulfillment_time_s}s</span>
+            <span>Inv. Util: {state.fulfillment_metrics.inventory_utilization_pct}%</span>
+            <span>Pack Util: {state.fulfillment_metrics.packing_station_utilization_pct}%</span>
+            <span>Reassigns: {state.fulfillment_metrics.task_reassignment_count}</span>
+          </div>
+        </div>
+      )}
+
+      {state.packing_stations && state.packing_stations.stations.length > 0 && (
+        <div className="rounded-lg border border-slate-800/90 bg-[#080d16] p-2.5">
+          <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
+            <span>Packing Stations ({state.packing_stations.online_count}/{state.packing_stations.station_count})</span>
+            <span className="font-mono text-slate-400">q={state.packing_stations.total_queue_depth}</span>
+          </div>
+          <div className="space-y-1">
+            {state.packing_stations.stations.map((st) => (
+              <div key={st.station_id} className="flex items-center justify-between rounded border border-slate-800 px-2 py-1 font-mono text-[9px]">
+                <span className={st.available ? 'text-emerald-300' : 'text-rose-400'}>
+                  {st.node_id} · {st.available ? 'ON' : 'OFF'} · a={st.active_count}/{st.capacity} q={st.queue_depth} ({st.utilization_pct}%)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => api.setPackingStationAvailability(st.station_id, !st.available)}
+                  className="rounded border border-slate-700 px-1.5 py-0.5 text-[9px] text-slate-300 hover:border-cyan-400"
+                >
+                  {st.available ? 'Offline' : 'Online'}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Historical Efficiency Trend */}
       {trends.length >= 2 && (
@@ -143,7 +242,7 @@ export function AnalyticsPanel() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60 text-slate-300">
-              {(an.robot_comparison ?? []).map((rc) => (
+              {filteredRobots.map((rc) => (
                 <tr key={rc.robot_id}>
                   <td className="py-1 font-semibold text-cyan-300">{rc.robot_id}</td>
                   <td>{rc.completed_tasks}</td>

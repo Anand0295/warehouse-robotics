@@ -150,6 +150,14 @@ ROUTE_SCOPES = {
     "post_v2_platform_session_start": (OPERATOR_SCOPE,),
     "post_v2_platform_session_stop": (OPERATOR_SCOPE,),
     "post_v2_platform_warehouse_register": (OPERATOR_SCOPE,),
+    "post_v2_intelligence_allocate": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_intelligence_strategy": (OPERATOR_SCOPE,),
+    "post_v2_intelligence_scenario_run": (OPERATOR_SCOPE,),
+    "post_v2_fulfillment_order_create": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_fulfillment_order_cancel": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_fulfillment_order_retry": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_fulfillment_station_availability": (OPERATOR_SCOPE,),
+    "post_v2_fulfillment_scenario_run": (OPERATOR_SCOPE,),
 }
 
 # State-changing routes that deliberately need no scope: they only compute an answer.
@@ -158,6 +166,8 @@ UNSCOPED_COMPUTE_ROUTES = frozenset({
     "post_v2_routing_compare",
     "post_v2_platform_sessions_compare",
     "post_v2_platform_layout_validate",
+    "post_v2_intelligence_route_recommend",
+    "post_v2_intelligence_assistant",
 })
 
 ROBOT_GATEWAY_ROUTES = {
