@@ -9,7 +9,7 @@ Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRES
 - The API, the order and inventory code, the command-line tools and the web panels were tested with wrong and unusual input. The problems that had no issue yet are now #394 to #415; each defect in them was reproduced on `main` first.
 - Two of them concern the pilot gate: it passes when it cannot read the fault table ([#394](https://github.com/valtoryn/warehouse-robotics/issues/394)), and it refuses every report that the campaign tool writes ([#395](https://github.com/valtoryn/warehouse-robotics/issues/395)).
 - Open issues now have an `area:` label for the part of the project. [CONTRIBUTING.md](../CONTRIBUTING.md#report-a-problem) describes what a useful report contains.
-- DankOMaster fixed the first two of them: the priority of customer orders ([#419](https://github.com/valtoryn/warehouse-robotics/pull/419)) and the limits of inventory items ([#421](https://github.com/valtoryn/warehouse-robotics/pull/421)).
+- DankOMaster fixed the first three of them: the priority of customer orders ([#419](https://github.com/valtoryn/warehouse-robotics/pull/419)), the limits of inventory items ([#421](https://github.com/valtoryn/warehouse-robotics/pull/421)) and the start and end of maintenance ([#422](https://github.com/valtoryn/warehouse-robotics/pull/422)).
 
 ## 2026-12-26: E3 validation enablement and E4 readiness gate ([#392](https://github.com/valtoryn/warehouse-robotics/pull/392))
 
