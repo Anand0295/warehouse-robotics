@@ -73,13 +73,29 @@ def _load_launch_module(fake_values: dict[str, str]):
 
 
 class TestSimBringupLaunch(unittest.TestCase):
-    def test_missing_primary_urdf_raises_clear_error(self) -> None:
-        mod, _ = _load_launch_module({"urdf_path": "/missing/robot.urdf", "world": "worlds/warehouse.sdf"})
-        with self.assertRaises(RuntimeError) as ctx:
-            mod._read_urdf("/missing/robot.urdf")
-        msg = str(ctx.exception)
-        self.assertIn("/missing/robot.urdf", msg)
-        self.assertIn("tools/gen_urdf.py", msg)
+    def test_launch_setup_missing_urdf_names_requested_and_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            mod, _ = _load_launch_module({"urdf_path": "/my/typo.urdf", "world": "worlds/warehouse.sdf"})
+            mod.find_generated = lambda name: str(Path(tmp) / name)
+            with self.assertRaises(RuntimeError) as ctx:
+                mod.launch_setup(None)
+            msg = str(ctx.exception)
+            self.assertIn("/my/typo.urdf", msg)
+            self.assertIn("spike_robot.urdf", msg)
+            self.assertIn("tools/gen_urdf.py", msg)
+            self.assertNotIn("--namespace", msg)
+
+    def test_extra_robot_missing_urdf_includes_namespace_and_params(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            mod, _ = _load_launch_module({"robot2_urdf_path": "/my/amr02-typo.urdf"})
+            mod.find_generated = lambda name: str(Path(tmp) / name)
+            with self.assertRaises(RuntimeError) as ctx:
+                mod._build_extra_robot_actions(None, "robot2", "amr02", "amr02", "ref-amr02_gazebo.urdf")
+            msg = str(ctx.exception)
+            self.assertIn("/my/amr02-typo.urdf", msg)
+            self.assertIn("ref-amr02_gazebo.urdf", msg)
+            self.assertIn("--namespace amr02", msg)
+            self.assertIn("--params src/valtoryn_bringup/config/controllers_amr02.yaml", msg)
 
     def test_existing_urdf_reads_content(self) -> None:
         mod, _ = _load_launch_module({})

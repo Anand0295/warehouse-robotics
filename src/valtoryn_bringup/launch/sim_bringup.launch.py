@@ -56,12 +56,14 @@ def find_generated(filename: str) -> str:
     return str(Path(__file__).resolve().parents[3] / "generated" / filename)
 
 
-def _read_urdf(path: str) -> str:
+def _read_urdf(path: str, requested: str = "", ns: str = "") -> str:
     if not os.path.exists(path):
+        tried = f"{requested} (and {path})" if requested and requested != path else path
+        extra = f" --namespace {ns} --params src/valtoryn_bringup/config/controllers_{ns}.yaml" if ns else ""
         raise RuntimeError(
-            f"Missing URDF file: {path}. "
+            f"Missing URDF file: {tried}. "
             "Generate it with: python tools/gen_urdf.py "
-            f"config/robots/ref-amr-diff-v1.yaml --backend gazebo --out {path}"
+            f"config/robots/ref-amr-diff-v1.yaml --backend gazebo{extra} --out {path}"
         )
     with open(path, "r", encoding="utf-8") as f:
         return f.read()
@@ -80,7 +82,8 @@ def launch_setup(context, *args, **kwargs):
         world_path = find_file(world_path)
 
     # URDF generation or load
-    urdf_path = LaunchConfiguration("urdf_path").perform(context)
+    requested_urdf = LaunchConfiguration("urdf_path").perform(context)
+    urdf_path = requested_urdf
     if not urdf_path or not os.path.exists(urdf_path):
         # Fall back to generated or default location
         candidate = find_generated("ref-amr-diff-v1_gazebo.urdf")
@@ -89,7 +92,7 @@ def launch_setup(context, *args, **kwargs):
         else:
             urdf_path = find_generated("spike_robot.urdf")
 
-    robot_description = _read_urdf(urdf_path)
+    robot_description = _read_urdf(urdf_path, requested=requested_urdf)
 
     # 1. Gazebo Harmonic Launch
     gz_args = f"-r {world_path}"
@@ -242,10 +245,11 @@ def _build_extra_robot_actions(
     default_urdf_name: str,
 ) -> list:
     """Build Gazebo spawn, RSP, scan bridge, controllers and TF relay for a namespaced AMR."""
-    urdf_path = LaunchConfiguration(f"{prefix}_urdf_path").perform(context)
+    requested_urdf = LaunchConfiguration(f"{prefix}_urdf_path").perform(context)
+    urdf_path = requested_urdf
     if not urdf_path or not os.path.exists(urdf_path):
         urdf_path = find_generated(default_urdf_name)
-    robot_description = _read_urdf(urdf_path)
+    robot_description = _read_urdf(urdf_path, requested=requested_urdf, ns=ns)
 
     x = LaunchConfiguration(f"{prefix}_x_pose").perform(context)
     y = LaunchConfiguration(f"{prefix}_y_pose").perform(context)
