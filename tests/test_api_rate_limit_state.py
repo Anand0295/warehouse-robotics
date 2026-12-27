@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 
 from valtoryn_tooling.run_fleet_sim import build_fleet  # noqa: E402
+from valtoryn_facility import api_server  # noqa: E402
 from valtoryn_facility.api import FleetApiServer, OrderService  # noqa: E402
 from valtoryn_facility.coordinator import FleetCoordinator  # noqa: E402
 from valtoryn_facility.facility_model import load_facility  # noqa: E402
@@ -116,6 +120,60 @@ class PersistenceClockTests(unittest.TestCase):
             _tokens, last = server._buckets["a"]
             server.server_close()
             self.assertLessEqual(last, time.monotonic())
+
+
+class ConcurrentWriterTests(unittest.TestCase):
+    """Two API servers on one host share a rate-limit path (issue #300)."""
+
+    def test_concurrent_writers_leave_readable_json_and_no_temp_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "buckets.json"
+            servers = [make_server() for _ in range(4)]
+            for index, server in enumerate(servers):
+                server._bucket_path = path
+                server._buckets = {f"10.0.0.{index}": (0.0, time.monotonic())}
+            start = threading.Barrier(len(servers))
+
+            def flush(server):
+                start.wait()
+                for _ in range(20):
+                    server._bucket_flush_at = 0.0
+                    server._flush_buckets(time.monotonic() + 1.0)
+
+            threads = [threading.Thread(target=flush, args=(s,)) for s in servers]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+            for server in servers:
+                server.server_close()
+
+            json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(sorted(p.name for p in Path(tmp).glob("*.tmp")), [])
+
+    def test_two_writers_never_share_a_temporary_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "buckets.json"
+            first, second = make_server(), make_server()
+            seen = []
+            real_replace = os.replace
+
+            def recording_replace(src, dst, *args, **kwargs):
+                seen.append(Path(src))
+                return real_replace(src, dst, *args, **kwargs)
+
+            for server, address in ((first, "10.0.0.1"), (second, "10.0.0.2")):
+                server._bucket_path = path
+                server._buckets = {address: (0.0, time.monotonic())}
+                server._bucket_flush_at = 0.0
+            with mock.patch.object(api_server.os, "replace", recording_replace):
+                first._flush_buckets(1000.0)
+                second._flush_buckets(1000.0)
+            first.server_close()
+            second.server_close()
+
+            self.assertEqual(len(seen), 2)
+            self.assertNotEqual(seen[0], seen[1])
 
 
 if __name__ == "__main__":

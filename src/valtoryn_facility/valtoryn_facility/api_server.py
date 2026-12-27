@@ -10,6 +10,7 @@ import os
 import socket
 import ssl
 import sys
+import tempfile
 import threading
 import time
 from collections import deque
@@ -158,23 +159,29 @@ class FleetApiServer(ThreadingHTTPServer):
             return
         self._bucket_flush_at = now
         wall = time.time()
+        document = {
+            "version": 2,
+            "buckets": {
+                key: [t, wall - (now - last)]
+                for key, (t, last) in self._buckets.items()
+            },
+        }
+        tmp_name = None
         try:
-            tmp = path.with_suffix(path.suffix + ".tmp")
-            tmp.write_text(
-                json.dumps(
-                    {
-                        "version": 2,
-                        "buckets": {
-                            key: [t, wall - (now - last)]
-                            for key, (t, last) in self._buckets.items()
-                        },
-                    }
-                ),
-                encoding="utf-8",
+            fd, tmp_name = tempfile.mkstemp(
+                dir=path.parent, prefix=path.name + ".", suffix=".tmp"
             )
-            os.replace(tmp, path)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(json.dumps(document))
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(tmp_name, path)
         except OSError:
-            pass
+            if tmp_name is not None:
+                try:
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
 
 
 def make_server(
