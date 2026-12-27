@@ -118,6 +118,52 @@ export function AnalyticsPanel() {
         </div>
       )}
 
+      {/* Live Fulfillment & Packing Station Metrics */}
+      {state.fulfillment_metrics && (
+        <div className="rounded-lg border border-cyan-500/25 bg-[#080d16] p-2.5">
+          <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-cyan-300">
+            Order Fulfillment KPIs
+          </div>
+          <div className="grid grid-cols-2 gap-1 font-mono text-[10px] text-slate-300">
+            <span>Total Orders: {state.fulfillment_metrics.total_orders}</span>
+            <span>Pending: {state.fulfillment_metrics.pending_orders}</span>
+            <span>Active: {state.fulfillment_metrics.orders_in_fulfillment}</span>
+            <span>Completed: {state.fulfillment_metrics.completed_orders}</span>
+            <span>Failed: {state.fulfillment_metrics.failed_orders}</span>
+            <span>Orders/hr: {state.fulfillment_metrics.orders_per_hour}</span>
+            <span>Avg Fulfill: {state.fulfillment_metrics.avg_fulfillment_time_s}s</span>
+            <span>Inv. Util: {state.fulfillment_metrics.inventory_utilization_pct}%</span>
+            <span>Pack Util: {state.fulfillment_metrics.packing_station_utilization_pct}%</span>
+            <span>Reassigns: {state.fulfillment_metrics.task_reassignment_count}</span>
+          </div>
+        </div>
+      )}
+
+      {state.packing_stations && state.packing_stations.stations.length > 0 && (
+        <div className="rounded-lg border border-slate-800/90 bg-[#080d16] p-2.5">
+          <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
+            <span>Packing Stations ({state.packing_stations.online_count}/{state.packing_stations.station_count})</span>
+            <span className="font-mono text-slate-400">q={state.packing_stations.total_queue_depth}</span>
+          </div>
+          <div className="space-y-1">
+            {state.packing_stations.stations.map((st) => (
+              <div key={st.station_id} className="flex items-center justify-between rounded border border-slate-800 px-2 py-1 font-mono text-[9px]">
+                <span className={st.available ? 'text-emerald-300' : 'text-rose-400'}>
+                  {st.node_id} · {st.available ? 'ON' : 'OFF'} · a={st.active_count}/{st.capacity} q={st.queue_depth} ({st.utilization_pct}%)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => api.setPackingStationAvailability(st.station_id, !st.available)}
+                  className="rounded border border-slate-700 px-1.5 py-0.5 text-[9px] text-slate-300 hover:border-cyan-400"
+                >
+                  {st.available ? 'Offline' : 'Online'}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Historical Efficiency Trend */}
       {trends.length >= 2 && (
         <div className="rounded-lg border border-slate-800/90 bg-[#080d16] p-2.5">

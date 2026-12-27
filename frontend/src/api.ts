@@ -10,8 +10,11 @@ import type {
   RouteCompareResult,
   SnapshotMeta,
   StockMovement,
+  StockReservation,
   TwinState,
   FleetIntelligenceSnapshot,
+  FulfillmentMetrics,
+  PackingStationSnapshot,
 } from './types';
 
 const BASE = '/api/v1';
@@ -174,5 +177,42 @@ export const api = {
     request<{ strategy: string }>('/v2/intelligence/strategy', {
       method: 'POST',
       body: JSON.stringify({ strategy }),
+    }),
+  getFulfillmentMetrics: () => request<FulfillmentMetrics>('/v2/fulfillment/metrics'),
+  getFulfillmentOrders: (params?: { status?: string; priority?: string; sku?: string; zone?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.priority) qs.set('priority', params.priority);
+    if (params?.sku) qs.set('sku', params.sku);
+    if (params?.zone) qs.set('zone', params.zone);
+    const q = qs.toString();
+    return request<{ orders: CustomerOrder[]; count: number; summary: NonNullable<TwinState['oms_summary']> }>(
+      `/v2/fulfillment/orders${q ? `?${q}` : ''}`
+    );
+  },
+  createFulfillmentOrder: (body: {
+    customer_name: string;
+    priority: string;
+    dropoff_node: string;
+    items: { sku: string; quantity: number; pickup_node?: string }[];
+    use_optimizer?: boolean;
+  }) => request<{ order: CustomerOrder }>('/v2/fulfillment/orders', { method: 'POST', body: JSON.stringify(body) }),
+  cancelFulfillmentOrder: (coid: string) =>
+    request(`/v2/fulfillment/orders/${encodeURIComponent(coid)}/cancel`, { method: 'POST', body: JSON.stringify({}) }),
+  retryFulfillmentOrder: (coid: string) =>
+    request(`/v2/fulfillment/orders/${encodeURIComponent(coid)}/retry`, { method: 'POST', body: JSON.stringify({}) }),
+  getFulfillmentReservations: (status = 'ACTIVE') =>
+    request<{ reservations: StockReservation[]; count: number }>(
+      `/v2/fulfillment/reservations${status ? `?status=${encodeURIComponent(status)}` : ''}`
+    ),
+  getInventoryConsistency: () =>
+    request<{ ok: boolean; issues: { code: string; sku?: string }[]; total_reserved: number; total_available: number; accuracy_pct: number }>(
+      '/v2/fulfillment/consistency'
+    ),
+  getFulfillmentPacking: () => request<PackingStationSnapshot>('/v2/fulfillment/packing'),
+  setPackingStationAvailability: (station_id: string, available: boolean) =>
+    request(`/v2/fulfillment/packing/${encodeURIComponent(station_id)}/availability`, {
+      method: 'POST',
+      body: JSON.stringify({ available }),
     }),
 };

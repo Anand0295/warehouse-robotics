@@ -368,6 +368,91 @@ export interface CustomerOrder {
     status: string;
   }[];
   history: string[];
+  packing_station?: string;
+  zone?: string;
+  failure_reason?: string;
+  fulfillment_time_s?: number | null;
+}
+
+export interface PackingStation {
+  station_id: string;
+  node_id: string;
+  capacity: number;
+  pack_time_per_unit_s: number;
+  available: boolean;
+  queue_depth: number;
+  active_count: number;
+  completed_count: number;
+  failed_count: number;
+  utilization_pct: number;
+  avg_wait_s: number;
+  avg_pack_s: number;
+  downtime_s: number;
+}
+
+export interface PackingStationSnapshot {
+  station_count: number;
+  online_count: number;
+  total_queue_depth: number;
+  total_active: number;
+  total_completed: number;
+  total_failed: number;
+  utilization_pct: number;
+  stations: PackingStation[];
+}
+
+export interface InventoryHeatmapEntry {
+  node_id: string;
+  zone: string;
+  sku_count: number;
+  total_qty: number;
+  reserved_qty: number;
+  available_qty: number;
+  max_capacity: number;
+  fill_pct: number;
+  low_stock_skus: string[];
+  pick_events: number;
+}
+
+export interface ZoneOccupancyEntry {
+  zone: string;
+  robots_present: number;
+  robots_active: number;
+  utilization_pct: number;
+}
+
+export interface FulfillmentMetrics {
+  sim_time: number;
+  total_orders: number;
+  pending_orders: number;
+  orders_in_fulfillment: number;
+  picking_orders: number;
+  packing_orders: number;
+  completed_orders: number;
+  failed_orders: number;
+  cancelled_orders: number;
+  avg_fulfillment_time_s: number;
+  avg_picking_time_s: number;
+  picking_efficiency_pct: number | null;
+  inventory_utilization_pct: number;
+  inventory_accuracy_pct: number;
+  packing_station_utilization_pct: number;
+  orders_per_hour: number;
+  robot_utilization_pct: number;
+  failed_order_rate_pct: number;
+  task_reassignment_count: number;
+  active_reservations: number;
+  consistency_ok: boolean;
+}
+
+export interface StockReservation {
+  reservation_id: string;
+  order_id: string;
+  sku: string;
+  quantity: number;
+  location_node: string;
+  status: string;
+  committed_qty: number;
 }
 
 export interface CustomScenarioConfig {
@@ -433,8 +518,25 @@ export interface TwinState {
   warehouse_dims?: { width_m: number; depth_m: number };
   coordination?: CoordinationSnapshot;
   maintenance_summary?: MaintenanceSnapshot['summary'];
-  oms_summary?: { total: number; active: number; fulfilled: number; failed: number; cancelled: number; fulfillment_rate_pct: number; delivery_success_rate_pct: number };
+  oms_summary?: {
+    total: number;
+    active: number;
+    queued?: number;
+    picking?: number;
+    packing?: number;
+    fulfilled: number;
+    failed: number;
+    cancelled: number;
+    avg_fulfillment_time_s?: number | null;
+    fulfillment_rate_pct: number | null;
+    failed_rate_pct?: number;
+    delivery_success_rate_pct: number | null;
+  };
   intelligence?: FleetIntelligenceSnapshot;
+  fulfillment_metrics?: FulfillmentMetrics;
+  packing_stations?: PackingStationSnapshot;
+  inventory_heatmap?: InventoryHeatmapEntry[];
+  zone_occupancy?: ZoneOccupancyEntry[];
   snapshots_count?: number;
   replay_frames_count?: number;
   assistant_mode: string;
