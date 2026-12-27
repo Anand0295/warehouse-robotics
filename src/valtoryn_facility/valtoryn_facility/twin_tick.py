@@ -246,6 +246,7 @@ class TickMixin(_Host):
                 hold_order_ids=self.fulfillment.managed_order_ids(),
             )
             self.fulfillment.on_tick(elapsed)
+            self.intelligence.on_tick(elapsed)
 
             # Record a replay frame periodically
             if int(t * 4) % 3 == 0:

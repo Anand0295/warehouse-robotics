@@ -12,6 +12,7 @@ import type {
   StockMovement,
   StockReservation,
   TwinState,
+  FleetIntelligenceSnapshot,
   FulfillmentMetrics,
   PackingStationSnapshot,
 } from './types';
@@ -160,6 +161,23 @@ export const api = {
   deleteCustomScenario: (sid: string) =>
     request(`/v2/builder/scenarios/${encodeURIComponent(sid)}`, { method: 'DELETE' }),
   analyticsCsvUrl: `${BASE}/v2/analytics/export`,
+  getIntelligenceState: (params?: { zone?: string; robot?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.zone) qs.set('zone', params.zone);
+    if (params?.robot) qs.set('robot', params.robot);
+    const q = qs.toString();
+    return request<FleetIntelligenceSnapshot>(`/v2/intelligence/state${q ? `?${q}` : ''}`);
+  },
+  sendIntelligenceAssistant: (prompt: string) =>
+    request<{ ok: boolean; mode: string; intent: string; message: string; safety_note: string; data: unknown }>(
+      '/v2/intelligence/assistant',
+      { method: 'POST', body: JSON.stringify({ prompt }) }
+    ),
+  setAllocatorStrategy: (strategy: 'baseline_nearest' | 'weighted_intelligent') =>
+    request<{ strategy: string }>('/v2/intelligence/strategy', {
+      method: 'POST',
+      body: JSON.stringify({ strategy }),
+    }),
   getFulfillmentMetrics: () => request<FulfillmentMetrics>('/v2/fulfillment/metrics'),
   getFulfillmentOrders: (params?: { status?: string; priority?: string; sku?: string; zone?: string }) => {
     const qs = new URLSearchParams();

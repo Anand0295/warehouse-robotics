@@ -310,6 +310,7 @@ class StateMixin(_Host):
                 "coordination": self.coordination.snapshot(),
                 "maintenance_summary": self.maintenance.snapshot(sorted(coord.robots))["summary"],
                 "oms_summary": self.oms.summary(),
+                "intelligence": self.intelligence.snapshot(include_routes=False),
                 "fulfillment_metrics": self.fulfillment.metrics(),
                 "packing_stations": self.fulfillment.packing.snapshot(self.now()),
                 "inventory_heatmap": self.fulfillment.reservations.heatmap_by_node(),

@@ -532,6 +532,7 @@ export interface TwinState {
     failed_rate_pct?: number;
     delivery_success_rate_pct: number | null;
   };
+  intelligence?: FleetIntelligenceSnapshot;
   fulfillment_metrics?: FulfillmentMetrics;
   packing_stations?: PackingStationSnapshot;
   inventory_heatmap?: InventoryHeatmapEntry[];
@@ -578,6 +579,65 @@ export interface AssistantMessage {
   mode?: string;
   actions?: string[];
   ts: number;
+}
+
+export interface CongestionZoneSnapshot {
+  zone: string;
+  current_score: number;
+  predicted_score: number;
+  ewma_score: number;
+  severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  robots_present: number;
+  avg_speed_mps: number;
+  incoming_robots: number;
+  wait_events_delta: number;
+  congestion_duration_s: number;
+}
+
+export interface FleetIntelligenceSnapshot {
+  congestion: {
+    model: string;
+    note: string;
+    lookahead_seconds: number;
+    samples: number;
+    total_high_congestion_s: number;
+    severity_counts: Record<'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL', number>;
+    zones: CongestionZoneSnapshot[];
+    hot_edges: { edge_id: string; score: number }[];
+    alternative_routes: {
+      zone: string;
+      severity: string;
+      predicted_score: number;
+      start: string;
+      goal: string;
+      rerouted: boolean;
+      baseline_time_s: number;
+      suggested_time_s: number;
+    }[];
+  };
+  allocator: {
+    strategy: string;
+    decisions_count: number;
+    reassignment_count: number;
+    recent_decisions: { order_id: string; robot_id: string; score: number; reason: string }[];
+  };
+  routing: {
+    reroute_count: number;
+    active_conflicts: number;
+  };
+  battery: {
+    avg_pct: number;
+    min_pct: number;
+    max_pct: number;
+    below_35_count: number;
+    below_25_count: number;
+  };
+  offline_robots: number;
+  failed_tasks: number;
+  delayed_tasks: { order_id: string; state: string; robot_id: string | null; priority: number; wait_s: number }[];
+  zone_occupancy: { zone: string; robots_present: number; severity: string; predicted_score: number }[];
+  zone_labels: string[];
+  assistant_mode: string;
 }
 
 export const STATUS_COLORS: Record<RobotStatus, string> = {
