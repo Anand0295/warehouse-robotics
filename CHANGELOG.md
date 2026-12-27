@@ -44,9 +44,9 @@ No physical hardware has been validated by these changes; the E3 and E4 evidence
 
 ### Fixed
 
-- **Paused robots and maintenance:** a robot that was paused before its maintenance stays paused afterwards, and releasing an emergency stop no longer lets a robot leave during maintenance. The Maintenance panel shows the message of a refused request. (DankOMaster, [#422](https://github.com/valtoryn/warehouse-robotics/pull/422))
 Orders and fleet
 
+- **Paused robots and maintenance:** a robot that was paused before its maintenance stays paused afterwards, and releasing an emergency stop no longer lets a robot leave during maintenance. The Maintenance panel shows the message of a refused request. (DankOMaster, [#422](https://github.com/valtoryn/warehouse-robotics/pull/422))
 - A cancelled order stays cancelled. Clearing tasks or cancelling a customer order used to leave it in the queue, and it was dispatched later. ([#276](https://github.com/valtoryn/warehouse-robotics/pull/276))
 - A robot that is paused or on its way to a charger is no longer sent to a siding to let others pass. ([#276](https://github.com/valtoryn/warehouse-robotics/pull/276))
 - A paused robot is no longer assigned new orders by `select_robot()` / `FleetCoordinator.assign_pending()`; orders queue with a retryable `PAUSED` denial until a robot resumes or another free robot is available ([#278](https://github.com/valtoryn/warehouse-robotics/issues/278)).
