@@ -118,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
     baseline = run_mode("baseline", robot_count=args.robots, max_ticks=args.max_ticks)
     optimized = run_mode("optimized", robot_count=args.robots, max_ticks=args.max_ticks)
 
-    report = {
+    report: dict[str, Any] = {
         "evidence": "simulated",
         "disclaimer": (
             "Deterministic software simulation measurement only; no physical robot, "

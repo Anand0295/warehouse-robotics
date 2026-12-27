@@ -65,15 +65,16 @@ class RouteTableTests(unittest.TestCase):
             with self.subTest(route=f"{method} {pattern}"):
                 self.assertTrue(callable(getattr(api.FleetApiHandler, name, None)), name)
 
-    def test_the_route_table_has_the_77_routes_it_had_before_the_split(self):
-        self.assertEqual(len(api.FleetApiHandler.ROUTES), 77)
+    def test_the_route_table_has_the_expected_routes(self):
+        # 77 routes from the api.py split + 15 /v2/fulfillment/* routes.
+        self.assertEqual(len(api.FleetApiHandler.ROUTES), 92)
 
     def test_the_v1_and_v2_endpoint_methods_live_in_their_own_modules(self):
         from valtoryn_facility import api_routes_v1, api_routes_v2
 
         v2 = [n for n in vars(api_routes_v2.V2RoutesMixin) if n.startswith(("get_", "post_", "delete_"))]
         v1 = [n for n in vars(api_routes_v1.V1RoutesMixin) if n.startswith(("get_", "post_", "delete_"))]
-        self.assertEqual((len(v1), len(v2)), (28, 47))
+        self.assertEqual((len(v1), len(v2)), (28, 62))
         self.assertTrue(all("_v2_" in n for n in v2))
         self.assertFalse(any("_v2_" in n for n in v1))
 
