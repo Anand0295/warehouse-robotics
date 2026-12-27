@@ -79,21 +79,22 @@ class TickMixin(_Host):
                             carrying = True
                             if order.order_id not in self._order_pickup_node_done:
                                 self._order_pickup_node_done.add(order.order_id)
-                                sku = self._order_sku.get(order.order_id)
-                                mov = self.inventory.record_pickup_verification(
-                                    order_id=order.order_id,
-                                    robot_id=rid,
-                                    pickup_node=order.request.pickup_node,
-                                    sku=sku,
-                                    timestamp=t,
-                                )
-                                if mov:
-                                    self._order_sku[order.order_id] = mov.sku
-                                    self._log(
-                                        "inventory",
-                                        f"{rid} verified pickup {mov.sku} ({mov.barcode_scanned}) at {order.request.pickup_node}",
-                                        rid,
+                                if not self.fulfillment.manages_task(order.order_id):
+                                    sku = self._order_sku.get(order.order_id)
+                                    mov = self.inventory.record_pickup_verification(
+                                        order_id=order.order_id,
+                                        robot_id=rid,
+                                        pickup_node=order.request.pickup_node,
+                                        sku=sku,
+                                        timestamp=t,
                                     )
+                                    if mov:
+                                        self._order_sku[order.order_id] = mov.sku
+                                        self._log(
+                                            "inventory",
+                                            f"{rid} verified pickup {mov.sku} ({mov.barcode_scanned}) at {order.request.pickup_node}",
+                                            rid,
+                                        )
 
                 if delta_d > 1e-6:
                     rate = ENERGY_WH_PER_M_LOADED if carrying else ENERGY_WH_PER_M_EMPTY
@@ -239,7 +240,12 @@ class TickMixin(_Host):
 
             # Sync customer OMS orders with robot task states
             task_states = {o.order_id: o.state.value for o in coord.orders}
-            self.oms.sync_with_tasks(task_states, t)
+            self.oms.sync_with_tasks(
+                task_states,
+                t,
+                hold_order_ids=self.fulfillment.managed_order_ids(),
+            )
+            self.fulfillment.on_tick(elapsed)
 
             # Record a replay frame periodically
             if int(t * 4) % 3 == 0:

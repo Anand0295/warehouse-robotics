@@ -368,3 +368,113 @@ class V2RoutesMixin(_Host):
         if not self.service.twin.builder.delete(sid):
             raise ApiError(404, "NOT_FOUND", f"unknown custom scenario {sid!r}")
         return {"deleted": sid}
+
+    # ---- Autonomous order fulfillment routes ----------------------------
+    def get_v2_fulfillment_metrics(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.fulfillment.metrics()
+
+    def get_v2_fulfillment_orders(self, match, body, query) -> dict[str, Any]:
+        min_t = _float_value(query["min_time"][0], "min_time") if "min_time" in query else None
+        max_t = _float_value(query["max_time"][0], "max_time") if "max_time" in query else None
+        orders = self.service.twin.oms.list_orders(
+            query.get("status", [""])[0],
+            priority_filter=query.get("priority", [""])[0],
+            sku_filter=query.get("sku", [""])[0],
+            zone_filter=query.get("zone", [""])[0],
+            min_time=min_t,
+            max_time=max_t,
+        )
+        return {"orders": orders, "count": len(orders), "summary": self.service.twin.oms.summary()}
+
+    def post_v2_fulfillment_order_create(self, match, body, query) -> tuple[int, dict[str, Any]]:
+        from .inventory_ops import InsufficientStockError
+
+        use_opt = _bool_value(body.get("use_optimizer", True), "use_optimizer")
+        auto_dispatch = _bool_value(body["auto_dispatch"], "auto_dispatch") if "auto_dispatch" in body else None
+        try:
+            order = self.service.twin.fulfillment.create_order(
+                body, use_optimizer=use_opt, auto_dispatch=auto_dispatch
+            )
+            return 201, {"order": order}
+        except InsufficientStockError as exc:
+            raise ApiError(409, "INSUFFICIENT_STOCK", str(exc)) from exc
+        except (KeyError, ValueError) as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def post_v2_fulfillment_order_cancel(self, match, body, query) -> dict[str, Any]:
+        coid = self._param(match, "coid")
+        reason = str(body.get("reason") or "cancelled by operator")
+        try:
+            return {"order": self.service.twin.fulfillment.cancel_order(coid, reason=reason)}
+        except KeyError as exc:
+            raise ApiError(404, "NOT_FOUND", str(exc)) from exc
+
+    def post_v2_fulfillment_order_retry(self, match, body, query) -> dict[str, Any]:
+        from .inventory_ops import InsufficientStockError
+
+        coid = self._param(match, "coid")
+        try:
+            return {"order": self.service.twin.fulfillment.retry_order(coid)}
+        except InsufficientStockError as exc:
+            raise ApiError(409, "INSUFFICIENT_STOCK", str(exc)) from exc
+        except KeyError as exc:
+            raise ApiError(404, "NOT_FOUND", str(exc)) from exc
+        except ValueError as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def get_v2_fulfillment_reservations(self, match, body, query) -> dict[str, Any]:
+        status = query.get("status", [""])[0]
+        sku = query.get("sku", [""])[0]
+        items = self.service.twin.fulfillment.reservations.list_reservations(status=status, sku=sku)
+        return {"reservations": items, "count": len(items)}
+
+    def get_v2_fulfillment_consistency(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.fulfillment.reservations.check_consistency(set(self.service.facility.nodes))
+
+    def get_v2_fulfillment_slotting(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.fulfillment.slotting_report()
+
+    def get_v2_fulfillment_batches(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.fulfillment.batch_plan()
+
+    def get_v2_fulfillment_packing(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.fulfillment.packing.snapshot(self.service.twin.now())
+
+    def post_v2_fulfillment_station_availability(self, match, body, query) -> dict[str, Any]:
+        station_id = self._param(match, "station_id")
+        available = _bool_value(body.get("available", True), "available")
+        try:
+            return self.service.twin.fulfillment.toggle_packing_station(station_id, available)
+        except KeyError as exc:
+            raise ApiError(404, "NOT_FOUND", str(exc)) from exc
+
+    def get_v2_fulfillment_events(self, match, body, query) -> dict[str, Any]:
+        raw_limit = query.get("limit", ["80"])[0]
+        limit = min(500, max(1, int(raw_limit))) if raw_limit.isdigit() else 80
+        evts = self.service.twin.fulfillment.events.list_events(
+            limit=limit,
+            event_type=query.get("type", [""])[0],
+            order_id=query.get("order_id", [""])[0],
+        )
+        return {"events": evts, "stats": self.service.twin.fulfillment.events.stats()}
+
+    def get_v2_fulfillment_scenarios(self, match, body, query) -> dict[str, Any]:
+        from .fulfillment_scenarios import list_fulfillment_scenarios
+
+        return {"scenarios": list_fulfillment_scenarios()}
+
+    def post_v2_fulfillment_scenario_run(self, match, body, query) -> dict[str, Any]:
+        from .fulfillment_scenarios import run_fulfillment_scenario
+
+        scenario_id = _required_text(body.get("scenario_id"), "scenario_id")
+        use_opt = _bool_value(body.get("use_optimizer", True), "use_optimizer")
+        try:
+            return run_fulfillment_scenario(scenario_id, use_optimizer=use_opt)
+        except KeyError as exc:
+            raise ApiError(404, "NOT_FOUND", str(exc)) from exc
+
+    def get_v2_fulfillment_zones(self, match, body, query) -> dict[str, Any]:
+        return {
+            "zones": self.service.twin.fulfillment.zone_occupancy(),
+            "inventory_heatmap": self.service.twin.fulfillment.reservations.heatmap_by_node(),
+        }
