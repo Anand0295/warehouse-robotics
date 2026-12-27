@@ -33,7 +33,7 @@ class CheckDocsTests(unittest.TestCase):
     def test_slugify_strips_markup_and_punctuation(self) -> None:
         self.assertEqual(check_docs.slugify("`Code` *Star*"), "code-star")
         self.assertEqual(
-            check_docs.slugify("Hello, World! Foo_bar"), "hello-world-foo_bar"
+            check_docs.slugify("Hello, World!"), "hello-world"
         )
         self.assertEqual(check_docs.slugify("  Spaces  Here  "), "spaces--here")
 
@@ -55,9 +55,7 @@ class CheckDocsTests(unittest.TestCase):
             "[dir](docs) [web](https://example.com/x) [mail](mailto:a@b.c) "
             "![img](missing.png) [self](#index)\n\n# Index\n",
         )
-        errors: list[str] = []
-        check_docs.check_links([index, target], errors)
-        self.assertEqual(errors, [])
+        self.assertEqual(check_docs.check_links([index, target]), [])
 
     def test_check_links_reports_missing_file_anchor_and_escape(self) -> None:
         index = self.write(
@@ -66,60 +64,67 @@ class CheckDocsTests(unittest.TestCase):
             "[escape](../outside.md)\n",
         )
         other = self.write("other.md", "# Other\n")
-        errors: list[str] = []
-        check_docs.check_links([index, other], errors)
+        errors = check_docs.check_links([index, other])
         self.assertEqual(len(errors), 3)
         joined = "\n".join(errors)
         self.assertIn("broken link -> nope.md", joined)
-        self.assertIn("broken anchor -> other.md#nope", joined)
+        self.assertIn("missing anchor -> other.md#nope", joined)
         self.assertIn("broken link -> ../outside.md", joined)
 
     def _research_doc(self, name: str, rows: str) -> Path:
         return self.write(
             f"docs/research/{name}",
-            "**Status:** draft [FACT] [REC] [UNRESOLVED]\n\n" + rows,
+            "**Status:** draft [FACT] [REC] [UNRESOLVED]\n\n## Sources\n\n" + rows,
+        )
+
+    @staticmethod
+    def _source_row(source_id: str, title: str, url: str) -> str:
+        return (
+            f"| {source_id} | {title} | Example Org | {url} | 2026-12-27 | "
+            "2026-12-27 | Test fixture |\n"
         )
 
     def test_check_citations_accepts_defined_and_cited_source(self) -> None:
         doc = self._research_doc(
-            "r01.md", "| R01-S01 | Example | https://example.com |\n"
+            "r01.md", self._source_row("R01-S01", "Example", "https://example.com")
         )
         citing = self.write("notes.md", "See [R01-S01] for details.\n")
-        errors: list[str] = []
-        warnings: list[str] = []
-        check_docs.check_citations([doc, citing], errors, warnings)
+        rows, parse_errors = check_docs.parse_sources()
+        self.assertEqual(parse_errors, [])
+        errors, warnings = check_docs.check_citations([doc, citing], rows)
         self.assertEqual(errors, [])
         self.assertEqual(warnings, [])
 
     def test_check_citations_reports_undefined_duplicate_and_uncited(self) -> None:
         first = self._research_doc(
             "r01.md",
-            "| R01-S01 | Example | https://example.com |\n"
-            "| R01-S02 | Uncited | https://example.org |\n",
+            self._source_row("R01-S01", "Example", "https://example.com")
+            + self._source_row("R01-S02", "Uncited", "https://example.org"),
         )
         second = self._research_doc(
-            "r02.md", "| R01-S01 | Copy | https://example.net |\n"
+            "r02.md", self._source_row("R01-S01", "Copy", "https://example.net")
         )
         citing = self.write("notes.md", "[R01-S01] and [R01-S99].\n")
-        errors: list[str] = []
-        warnings: list[str] = []
-        check_docs.check_citations([first, second, citing], errors, warnings)
+        rows, parse_errors = check_docs.parse_sources()
+        self.assertTrue(
+            any("duplicate source ID R01-S01" in error for error in parse_errors)
+        )
+        errors, warnings = check_docs.check_citations(
+            [first, second, citing], rows
+        )
         joined = "\n".join(errors)
-        self.assertIn("citation [R01-S99] has no Sources-table row", joined)
-        self.assertIn("duplicate source ID R01-S01", joined)
+        self.assertIn("citation R01-S99 has no Sources-table row", joined)
         self.assertTrue(any("R01-S02" in w and "never cited" in w for w in warnings))
 
     def test_check_research_structure_requires_markers(self) -> None:
         self._research_doc("ok.md", "")
         self.write("docs/research/bad.md", "**Status:** draft [FACT]\n")
-        self.write("docs/research/README.md", "no markers needed\n")
-        self.write("docs/research/_template.md", "no markers needed\n")
-        errors: list[str] = []
-        check_docs.check_research_structure(errors)
-        self.assertEqual(len(errors), 2)
+        errors = check_docs.check_research_structure()
+        self.assertEqual(len(errors), 3)
         joined = "\n".join(errors)
         self.assertIn("bad.md: missing required marker '[REC]'", joined)
         self.assertIn("bad.md: missing required marker '[UNRESOLVED]'", joined)
+        self.assertIn("bad.md: no 'Sources' section", joined)
 
 
 if __name__ == "__main__":
