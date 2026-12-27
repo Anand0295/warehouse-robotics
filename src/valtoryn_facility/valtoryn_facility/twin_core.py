@@ -16,6 +16,7 @@ from .assistant import WarehouseAssistant
 from .coordination import FleetCoordinationEngine
 from .coordinator import ChargeTask, FleetCoordinator, Order
 from .dispatch import Capability, RobotState
+from .fleet_intelligence import FleetIntelligence
 from .inventory import InventoryManager
 from .maintenance import MaintenanceManager
 from .orders_oms import OrderManagementSystem
@@ -85,6 +86,7 @@ class TwinEngineBase:
         self.maintenance = MaintenanceManager()
         self.oms = OrderManagementSystem()
         self.builder = ScenarioBuilderStore()
+        self.intelligence = FleetIntelligence(self)
         self.custom_shelves: list[dict[str, Any]] = []
         self.warehouse_dims: dict[str, float] = {"width_m": 32.0, "depth_m": 22.0}
 

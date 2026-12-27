@@ -844,6 +844,30 @@ export function WarehouseScene3D() {
       }
     }
 
+    // 4b. Predicted congestion overlay on forecasted hot edges
+    if (showHeatmap && state.intelligence?.congestion.hot_edges.length) {
+      const nodeMap = new Map(state.facility.nodes.map((n) => [n.id, n]));
+      const edgeMap = new Map(state.facility.edges.map((e) => [e.id, e]));
+      for (const he of state.intelligence.congestion.hot_edges) {
+        const edge = edgeMap.get(he.edge_id);
+        if (!edge) continue;
+        const a = nodeMap.get(edge.start_node);
+        const b = nodeMap.get(edge.end_node);
+        if (!a || !b) continue;
+        const color = he.score >= 4.5 ? 0xef4444 : he.score >= 2.5 ? 0xf59e0b : 0x38bdf8;
+        const dx = b.pose.x - a.pose.x;
+        const dy = b.pose.y - a.pose.y;
+        const strip = new THREE.Mesh(
+          new THREE.PlaneGeometry(Math.hypot(dx, dy), 0.9),
+          new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.14 })
+        );
+        strip.rotation.x = -Math.PI / 2;
+        strip.rotation.z = Math.atan2(dy, dx);
+        strip.position.set((a.pose.x + b.pose.x) / 2, 0.024, -(a.pose.y + b.pose.y) / 2);
+        r.heatGroup.add(strip);
+      }
+    }
+
     // 5. Collision / near-miss markers
     r.collisionGroup.clear();
     if (showCollisions) {

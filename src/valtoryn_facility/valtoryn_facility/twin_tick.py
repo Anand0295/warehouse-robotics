@@ -240,6 +240,7 @@ class TickMixin(_Host):
             # Sync customer OMS orders with robot task states
             task_states = {o.order_id: o.state.value for o in coord.orders}
             self.oms.sync_with_tasks(task_states, t)
+            self.intelligence.on_tick(elapsed)
 
             # Record a replay frame periodically
             if int(t * 4) % 3 == 0:

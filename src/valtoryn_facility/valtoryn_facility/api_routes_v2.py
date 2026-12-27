@@ -368,3 +368,80 @@ class V2RoutesMixin(_Host):
         if not self.service.twin.builder.delete(sid):
             raise ApiError(404, "NOT_FOUND", f"unknown custom scenario {sid!r}")
         return {"deleted": sid}
+
+    # ---- Fleet intelligence and optimization routes --------------------
+    def get_v2_intelligence_state(self, match, body, query) -> dict[str, Any]:
+        zone = query.get("zone", [""])[0]
+        robot = query.get("robot", [""])[0]
+        return self.service.twin.intelligence.snapshot(zone_filter=zone, robot_filter=robot)
+
+    def get_v2_intelligence_congestion(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.intelligence.predictor.snapshot(
+            blocked_nodes=self.service.twin.obstacles.active_blocked_nodes(),
+            blocked_edges=self.service.twin.obstacles.active_blocked_edges(),
+        )
+
+    def get_v2_intelligence_allocator(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.intelligence.allocator.snapshot()
+
+    def get_v2_intelligence_explain(self, match, body, query) -> dict[str, Any]:
+        oid = self._param(match, "order_id")
+        exp = self.service.twin.intelligence.allocator.explain(oid)
+        if exp is None:
+            raise ApiError(404, "NOT_FOUND", f"no allocation decision for {oid!r}")
+        return {"allocation": exp}
+
+    def post_v2_intelligence_allocate(self, match, body, query) -> tuple[int, dict[str, Any]]:
+        pickup = _required_text(body.get("pickup_node"), "pickup_node")
+        dropoff = _required_text(body.get("dropoff_node"), "dropoff_node")
+        prio = _int_value(body.get("priority", 1), "priority")
+        strategy = _optional_text(body.get("strategy"), "strategy")
+        try:
+            res = self.service.twin.intelligence.allocate_and_create_task(
+                pickup_node=pickup,
+                dropoff_node=dropoff,
+                priority=prio,
+                sku=_optional_text(body.get("sku"), "sku"),
+                task_type=str(body.get("task_type") or "move_pallet"),
+                strategy=strategy,
+            )
+            return 201, res
+        except (KeyError, ValueError) as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def post_v2_intelligence_strategy(self, match, body, query) -> dict[str, Any]:
+        strat = _required_text(body.get("strategy"), "strategy")
+        try:
+            active = self.service.twin.intelligence.allocator.set_strategy(strat)
+            return {"strategy": active}
+        except ValueError as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def post_v2_intelligence_route_recommend(self, match, body, query) -> dict[str, Any]:
+        nodes = sorted(self.service.facility.nodes)
+        start = str(body.get("start") or ("pick_1" if "pick_1" in self.service.facility.nodes else nodes[0]))
+        goal = str(body.get("goal") or ("drop_4" if "drop_4" in self.service.facility.nodes else nodes[-1]))
+        try:
+            return self.service.twin.intelligence.recommend_route(start, goal)
+        except (KeyError, ValueError) as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def post_v2_intelligence_assistant(self, match, body, query) -> dict[str, Any]:
+        prompt = str(body.get("prompt") or body.get("message") or "")
+        return self.service.twin.intelligence.assistant.ask(prompt)
+
+    def get_v2_intelligence_scenarios(self, match, body, query) -> dict[str, Any]:
+        from .intelligence_scenarios import list_intelligence_scenarios
+
+        return {"scenarios": list_intelligence_scenarios()}
+
+    def post_v2_intelligence_scenario_run(self, match, body, query) -> dict[str, Any]:
+        from .intelligence_scenarios import run_intelligence_scenario
+
+        scenario_id = _required_text(body.get("scenario_id"), "scenario_id")
+        strategy = str(body.get("strategy") or "weighted_intelligent")
+        algorithm = str(body.get("algorithm") or "congestion_astar")
+        try:
+            return run_intelligence_scenario(scenario_id, algorithm=algorithm, strategy=strategy)
+        except (KeyError, ValueError) as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc

@@ -108,6 +108,7 @@ class ScenarioMixin(_Host):
                 self.coordination.reset()
                 self.maintenance.reset()
                 self.oms.reset()
+                self.intelligence.reset()
                 self.custom_shelves = []
                 self._log("system", f"Simulation reset with {robot_count} AMRs")
                 return {"robot_count": robot_count, "sim_time": 0.0}
