@@ -64,19 +64,21 @@ class RoutingMixin(_Host):
             )
 
     @staticmethod
-    def _obstacle_ids(value: Any, name: str) -> list[str]:
-        if value is None:
+    def _obstacle_ids(payload: dict[str, Any], name: str) -> list[str]:
+        if name not in payload:
             return []
+        value = payload[name]
         if isinstance(value, str):
             return [value]
-        if isinstance(value, list) and all(isinstance(item, str) for item in value):
+        # A restored snapshot passes tuples.
+        if isinstance(value, (list, tuple)) and all(isinstance(item, str) for item in value):
             return list(value)
         raise ValueError(f"'{name}' must be a string or a list of strings")
 
     def add_obstacle(self, payload: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
-            edge_ids = self._obstacle_ids(payload.get("edge_ids"), "edge_ids")
-            node_ids = self._obstacle_ids(payload.get("node_ids"), "node_ids")
+            edge_ids = self._obstacle_ids(payload, "edge_ids")
+            node_ids = self._obstacle_ids(payload, "node_ids")
             for eid in edge_ids:
                 if eid not in self.facility.edges:
                     raise ValueError(f"'edge_ids' unknown edge {eid!r}")
