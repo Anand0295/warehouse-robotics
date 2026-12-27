@@ -25,6 +25,7 @@ from .pathfinding import (
 )
 from .scenario_builder import ScenarioBuilderStore
 from .snapshots import SnapshotManager
+from .twin_platform import TwinPlatformHub
 
 
 DEFAULT_ROBOT_CAPS: dict[str, Capability] = {
@@ -85,6 +86,7 @@ class TwinEngineBase:
         self.maintenance = MaintenanceManager()
         self.oms = OrderManagementSystem()
         self.builder = ScenarioBuilderStore()
+        self.platform = TwinPlatformHub(self)
         self.custom_shelves: list[dict[str, Any]] = []
         self.warehouse_dims: dict[str, float] = {"width_m": 32.0, "depth_m": 22.0}
 

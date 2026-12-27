@@ -1,16 +1,21 @@
 import type {
   AlgorithmMode,
   CoordinationSnapshot,
+  CrossWarehouseReport,
   CustomerOrder,
   CustomScenarioConfig,
   InventoryItem,
+  LayoutValidationResult,
   MaintenanceSnapshot,
   OptimizationReport,
+  PlatformSyncSummary,
   ReplayFrame,
+  ReplaySessionMeta,
   RouteCompareResult,
   SnapshotMeta,
   StockMovement,
   TwinState,
+  WarehouseSummary,
 } from './types';
 
 const BASE = '/api/v1';
@@ -156,5 +161,64 @@ export const api = {
     request('/v2/builder/run', { method: 'POST', body: JSON.stringify(cfg) }),
   deleteCustomScenario: (sid: string) =>
     request(`/v2/builder/scenarios/${encodeURIComponent(sid)}`, { method: 'DELETE' }),
+  // Multi-warehouse digital-twin platform endpoints
+  getPlatformSync: () => request<PlatformSyncSummary>('/v2/platform/sync'),
+  getPlatformSessions: (warehouse_id?: string) => {
+    const q = warehouse_id ? `?warehouse_id=${encodeURIComponent(warehouse_id)}` : '';
+    return request<{ warehouse_id: string; sessions: ReplaySessionMeta[]; count: number }>(`/v2/platform/sessions${q}`);
+  },
+  startPlatformSession: (body?: { name?: string; seed?: number; warehouse_id?: string }) =>
+    request<{ session: ReplaySessionMeta }>('/v2/platform/sessions/start', {
+      method: 'POST',
+      body: JSON.stringify(body ?? {}),
+    }),
+  stopPlatformSession: (session_id: string, warehouse_id?: string) =>
+    request<{ session: ReplaySessionMeta }>(`/v2/platform/sessions/${encodeURIComponent(session_id)}/stop`, {
+      method: 'POST',
+      body: JSON.stringify({ warehouse_id: warehouse_id ?? '' }),
+    }),
+  getPlatformSessionFrames: (session_id: string, limit = 200, offset = 0, warehouse_id?: string) => {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (warehouse_id) qs.set('warehouse_id', warehouse_id);
+    return request<{
+      session_id: string;
+      warehouse_id: string;
+      data_origin: 'replayed';
+      is_live: false;
+      total: number;
+      offset: number;
+      count: number;
+      frames: ReplayFrame[];
+    }>(`/v2/platform/sessions/${encodeURIComponent(session_id)}/frames?${qs.toString()}`);
+  },
+  getPlatformSessionExport: (session_id: string, warehouse_id?: string) => {
+    const q = warehouse_id ? `?warehouse_id=${encodeURIComponent(warehouse_id)}` : '';
+    return request<Record<string, unknown>>(`/v2/platform/sessions/${encodeURIComponent(session_id)}/export${q}`);
+  },
+  comparePlatformSessions: (session_a: string, session_b: string, warehouse_id?: string) =>
+    request<Record<string, unknown>>('/v2/platform/sessions/compare', {
+      method: 'POST',
+      body: JSON.stringify({ session_a, session_b, warehouse_id }),
+    }),
+  getPlatformWarehouses: () =>
+    request<{ warehouses: WarehouseSummary[]; count: number }>('/v2/platform/warehouses'),
+  registerPlatformWarehouse: (body: { warehouse_id: string; name?: string; facility_path: string; robot_count?: number }) =>
+    request<{ warehouse: WarehouseSummary }>('/v2/platform/warehouses', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  comparePlatformWarehouses: () => request<CrossWarehouseReport>('/v2/platform/warehouses/compare'),
+  getPlatformWarehouseState: (warehouse_id: string) =>
+    request<{ warehouse_id: string; data_origin: string; state: TwinState }>(
+      `/v2/platform/warehouses/${encodeURIComponent(warehouse_id)}/state`
+    ),
+  validatePlatformLayout: (layout: unknown) =>
+    request<LayoutValidationResult>('/v2/platform/layout/validate', {
+      method: 'POST',
+      body: JSON.stringify({ layout }),
+    }),
+  platformLayoutExportUrl: (format: 'json' | 'yaml' = 'json') =>
+    `${BASE}/v2/platform/layout/export?format=${format}`,
+  getPlatformDeployment: () => request<Record<string, unknown>>('/v2/platform/deployment'),
   analyticsCsvUrl: `${BASE}/v2/analytics/export`,
 };

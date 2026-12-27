@@ -147,11 +147,18 @@ ROUTE_SCOPES = {
     "post_v2_oms_create": (WMS_SCOPE, OPERATOR_SCOPE),
     "post_v2_oms_cancel": (WMS_SCOPE, OPERATOR_SCOPE),
     "post_v2_oms_retry": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_platform_session_start": (OPERATOR_SCOPE,),
+    "post_v2_platform_session_stop": (OPERATOR_SCOPE,),
+    "post_v2_platform_warehouse_register": (OPERATOR_SCOPE,),
 }
 
 # State-changing routes that deliberately need no scope: they only compute an answer.
 # tests/test_v2_authorization.py fails if any other POST/DELETE route lacks a scope.
-UNSCOPED_COMPUTE_ROUTES = frozenset({"post_v2_routing_compare"})
+UNSCOPED_COMPUTE_ROUTES = frozenset({
+    "post_v2_routing_compare",
+    "post_v2_platform_sessions_compare",
+    "post_v2_platform_layout_validate",
+})
 
 ROBOT_GATEWAY_ROUTES = {
     "post_position",

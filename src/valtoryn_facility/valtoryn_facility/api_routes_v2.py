@@ -368,3 +368,107 @@ class V2RoutesMixin(_Host):
         if not self.service.twin.builder.delete(sid):
             raise ApiError(404, "NOT_FOUND", f"unknown custom scenario {sid!r}")
         return {"deleted": sid}
+
+    # ---- Multi-warehouse digital-twin platform routes ------------------
+    def get_v2_platform_sync(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.platform.summary()
+
+    def get_v2_platform_sessions(self, match, body, query) -> dict[str, Any]:
+        wid = query.get("warehouse_id", [self.service.twin.platform.warehouse_id])[0]
+        sessions = self.service.twin.platform.replays.list_sessions(wid)
+        return {"warehouse_id": wid, "sessions": sessions, "count": len(sessions)}
+
+    def post_v2_platform_session_start(self, match, body, query) -> tuple[int, dict[str, Any]]:
+        name = str(body.get("name") or "")
+        wid = str(body.get("warehouse_id") or "")
+        seed = _int_value(body["seed"], "seed") if "seed" in body and body["seed"] is not None else None
+        try:
+            meta = self.service.twin.platform.start_recording(name, seed=seed, warehouse_id=wid)
+            return 201, {"session": meta}
+        except (KeyError, ValueError) as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def post_v2_platform_session_stop(self, match, body, query) -> dict[str, Any]:
+        sid = self._param(match, "sid")
+        wid = str(body.get("warehouse_id") or "")
+        try:
+            return {"session": self.service.twin.platform.stop_recording(sid, warehouse_id=wid)}
+        except KeyError as exc:
+            raise ApiError(404, "NOT_FOUND", str(exc)) from exc
+
+    def get_v2_platform_session_frames(self, match, body, query) -> dict[str, Any]:
+        sid = self._param(match, "sid")
+        wid = query.get("warehouse_id", [self.service.twin.platform.warehouse_id])[0]
+        limit = _int_value(int(query["limit"][0]), "limit", low=1, high=1000) if "limit" in query and query["limit"][0].isdigit() else 200
+        offset = _int_value(int(query["offset"][0]), "offset", low=0, high=100000) if "offset" in query and query["offset"][0].isdigit() else 0
+        try:
+            return self.service.twin.platform.replays.get_frames(sid, wid, limit=limit, offset=offset)
+        except KeyError as exc:
+            raise ApiError(404, "NOT_FOUND", str(exc)) from exc
+
+    def get_v2_platform_session_export(self, match, body, query) -> dict[str, Any]:
+        sid = self._param(match, "sid")
+        wid = query.get("warehouse_id", [self.service.twin.platform.warehouse_id])[0]
+        try:
+            return self.service.twin.platform.replays.export_session(sid, wid)
+        except KeyError as exc:
+            raise ApiError(404, "NOT_FOUND", str(exc)) from exc
+
+    def post_v2_platform_sessions_compare(self, match, body, query) -> dict[str, Any]:
+        sa = _required_text(body.get("session_a"), "session_a")
+        sb = _required_text(body.get("session_b"), "session_b")
+        wid = str(body.get("warehouse_id") or self.service.twin.platform.warehouse_id)
+        try:
+            return self.service.twin.platform.replays.compare_sessions(sa, sb, wid)
+        except KeyError as exc:
+            raise ApiError(404, "NOT_FOUND", str(exc)) from exc
+
+    def get_v2_platform_warehouses(self, match, body, query) -> dict[str, Any]:
+        items = self.service.twin.platform.registry.list_warehouses()
+        return {"warehouses": items, "count": len(items)}
+
+    def post_v2_platform_warehouse_register(self, match, body, query) -> tuple[int, dict[str, Any]]:
+        wid = _required_text(body.get("warehouse_id"), "warehouse_id")
+        facility_path = _required_text(body.get("facility_path"), "facility_path")
+        robots = _int_value(body.get("robot_count", 4), "robot_count", low=1, high=24)
+        try:
+            wh = self.service.twin.platform.registry.register_warehouse(
+                warehouse_id=wid,
+                name=str(body.get("name") or wid),
+                facility_path=facility_path,
+                robot_count=robots,
+            )
+            return 201, {"warehouse": wh}
+        except ValueError as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def get_v2_platform_warehouses_compare(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.platform.registry.cross_warehouse_report()
+
+    def get_v2_platform_warehouse_state(self, match, body, query) -> dict[str, Any]:
+        wid = self._param(match, "wid")
+        try:
+            return self.service.twin.platform.registry.warehouse_state(wid)
+        except KeyError as exc:
+            raise ApiError(404, "NOT_FOUND", str(exc)) from exc
+
+    def post_v2_platform_layout_validate(self, match, body, query) -> dict[str, Any]:
+        layout = body.get("layout", body)
+        return self.service.twin.platform.validate_layout(layout)
+
+    def get_v2_platform_layout_export(self, match, body, query) -> None:
+        fmt = query.get("format", ["json"])[0]
+        text, ctype = self.service.twin.platform.export_active_layout(fmt=fmt)
+        ext = "yaml" if fmt.strip().lower() == "yaml" else "json"
+        self._send_raw(
+            200,
+            text.encode("utf-8"),
+            ctype,
+            headers={"Content-Disposition": f'attachment; filename="warehouse_layout.{ext}"'},
+        )
+        return None
+
+    def get_v2_platform_deployment(self, match, body, query) -> dict[str, Any]:
+        from .deployment_config import evaluate_deployment
+
+        return evaluate_deployment()

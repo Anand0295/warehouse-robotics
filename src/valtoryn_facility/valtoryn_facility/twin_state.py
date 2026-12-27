@@ -310,6 +310,7 @@ class StateMixin(_Host):
                 "coordination": self.coordination.snapshot(),
                 "maintenance_summary": self.maintenance.snapshot(sorted(coord.robots))["summary"],
                 "oms_summary": self.oms.summary(),
+                "platform_sync": self.platform.sync.health(),
                 "snapshots_count": len(self.snapshots.list_snapshots()),
                 "replay_frames_count": len(self.snapshots.get_frames(limit=360)),
                 "assistant_mode": self.assistant.mode,
