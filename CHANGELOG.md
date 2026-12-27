@@ -67,6 +67,7 @@ ROS 2 and simulation
 - With `safety_gate:=True`, the motion gate is the only publisher of the drive command, and each robot has its own gate. Before, Nav2's collision monitor published next to it, and the extra robots had no gate. The gate is a software function, not a certified safety function. ([#277](https://github.com/valtoryn/warehouse-robotics/pull/277))
 - The gate sends zero velocity when the last request is older than 0.5 s. Before, it repeated the last request without end. ([#277](https://github.com/valtoryn/warehouse-robotics/pull/277))
 - The Nav2 dock is at the charger and names the right plugin. No docking run has been done yet. ([#279](https://github.com/valtoryn/warehouse-robotics/pull/279))
+- `sim_bringup.launch.py` names the missing robot file and the command that creates it, also for the second and third robot. Its argument `controllers_file`, which had no effect, is removed. (aikyaam, [#357](https://github.com/valtoryn/warehouse-robotics/pull/357))
 - The task executor refuses a `loop_rate_hz` that is zero, negative or not finite, and shuts down on every exit path. (Muzzy5150, [#283](https://github.com/valtoryn/warehouse-robotics/pull/283))
 
 Tools

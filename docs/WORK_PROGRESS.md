@@ -15,6 +15,7 @@ Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRES
 ## 2026-12-27: contributor changes
 
 - h55n fixed the shared temporary file of the rate-limit data ([#435](https://github.com/valtoryn/warehouse-robotics/pull/435)). This closes audit finding `PY-15`.
+- aikyaam made the simulation launch name a missing robot file and removed an unused argument ([#357](https://github.com/valtoryn/warehouse-robotics/pull/357)). This closes audit finding `ROS-11`.
 - dantebo3010 added the first direct tests for the link, citation and structure rules of `tools/check_docs.py` ([#233](https://github.com/valtoryn/warehouse-robotics/pull/233)).
 
 ## 2026-12-26: new contributor issues
