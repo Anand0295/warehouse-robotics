@@ -42,6 +42,8 @@ This document describes each step of the [roadmap](../../ROADMAP.md): what is do
 
 **Goal:** Correct what exists before the project grows. A command does what it says, wrong input is refused, and a check that could not run fails.
 
+**Tracking issue:** [Phase 1](https://github.com/valtoryn/warehouse-robotics/issues/428)
+
 **Starts:** Now.
 
 **What exists today:** The most serious audit findings are fixed: one component commands the wheels in simulation, cancelled orders stay cancelled, and most checks fail when evidence is missing.
@@ -67,6 +69,8 @@ This document describes each step of the [roadmap](../../ROADMAP.md): what is do
 
 **Goal:** Another fleet controller or warehouse system can use Valtoryn without knowing its code.
 
+**Tracking issue:** [Phase 2](https://github.com/valtoryn/warehouse-robotics/issues/347)
+
 **Starts:** After steps 1.2 to 1.4. The corrections with an open issue can start now.
 
 **What exists today:** A VDA 5050 gateway exists and refuses orders it cannot follow. It has only been used with our own tools. Exports for RMF and LIF exist, but no other tool has read them.
@@ -82,13 +86,15 @@ This document describes each step of the [roadmap](../../ROADMAP.md): what is do
 | **2.5 Connection and identity** | A lost connection is reported for each robot, and each robot publishes its factsheet. | Cutting the connection of one robot changes only the state of that robot. | Python | [#256](https://github.com/valtoryn/warehouse-robotics/issues/256), [#327](https://github.com/valtoryn/warehouse-robotics/issues/327), [#328](https://github.com/valtoryn/warehouse-robotics/issues/328) |
 | **2.6 Secure connections** | A documented setup with TLS and a certificate per client for MQTT, and rules for replacing keys (NFR-4). | A test broker refuses a client without a valid certificate, and the steps are described. | Python | none yet |
 | **2.7 Description of the HTTP API** | The routes, fields, errors and scopes are in an OpenAPI file, and a version rule says what may change. | A test compares the file with the routes and their answers. | Python | [#298](https://github.com/valtoryn/warehouse-robotics/issues/298) |
-| **2.8 Test with an independent controller** | Run a controller from another project, for example NVIDIA Isaac Mission Dispatch, against the gateway. | A dated report with versions, commands and every failure. | Python | [#259](https://github.com/valtoryn/warehouse-robotics/issues/259), [#347](https://github.com/valtoryn/warehouse-robotics/issues/347) |
+| **2.8 Test with an independent controller** | Run a controller from another project, for example NVIDIA Isaac Mission Dispatch, against the gateway. | A dated report with versions, commands and every failure. | Python | [#259](https://github.com/valtoryn/warehouse-robotics/issues/259) |
 | **2.9 Facility formats** | Exported maps are opened with the RMF and LIF tools, and maps from outside can be read (FR-F1). | A map survives export and import, and the differences are listed. | Python | none yet |
 | **2.10 Connection to a warehouse system** | An example connector for one real or open-source warehouse system: orders in, results and stock out (FR-F7). | A test day of orders runs through the connector, with repeated and late messages. | Python, outside partner | none yet |
 
 ## Phase 3: Many robots in simulation
 
 **Goal:** More robots do more work. The coordinator stays fast, uses the free lanes and recovers from failures.
+
+**Tracking issue:** [Phase 3](https://github.com/valtoryn/warehouse-robotics/issues/348)
 
 **Starts:** After step 1.2.
 
@@ -104,7 +110,7 @@ This document describes each step of the [roadmap](../../ROADMAP.md): what is do
 | **3.4 Map analysis** | Find dead ends and single points of failure in a map before robots use it. | `tools/check_facility.py` lists them for the maps in the repository. | Python | [#261](https://github.com/valtoryn/warehouse-robotics/issues/261) |
 | **3.5 Design of a moving reservation** | Decide how a robot reserves only the next part of its route, and why this cannot deadlock. | A decision record with a worked example and an argument for safety and progress. | Python, design | [#331](https://github.com/valtoryn/warehouse-robotics/issues/331) |
 | **3.6 Moving reservation** | Build it behind an option. Whole-route reservation stays the default. | All present tests pass with both rules. | Python | [#332](https://github.com/valtoryn/warehouse-robotics/issues/332) |
-| **3.7 Comparison of the two rules** | The same maps, orders and random seeds with both rules. | A report shows orders per hour, waiting time and violations. The default changes only if the new rule is better and has no violation. | Python | [#333](https://github.com/valtoryn/warehouse-robotics/issues/333), [#348](https://github.com/valtoryn/warehouse-robotics/issues/348) |
+| **3.7 Comparison of the two rules** | The same maps, orders and random seeds with both rules. | A report shows orders per hour, waiting time and violations. The default changes only if the new rule is better and has no violation. | Python | [#333](https://github.com/valtoryn/warehouse-robotics/issues/333) |
 | **3.8 Storage that does not grow** | Old orders and events move to an archive, and a change does not rewrite the whole state file. | A run with 10,000 orders has a stable step time and a bounded state file `[REC]`. | Python | [#41](https://github.com/valtoryn/warehouse-robotics/issues/41) |
 | **3.9 Recovery** | A lost robot, a restart of the server and a robot in maintenance are handled without manual repair. | After a restart in the middle of a run, no order is lost or done twice, and every pause has a reason. | Python | none yet |
 | **3.10 Ten-robot acceptance run** | A long run with mixed orders, charging, obstacles, stops and lost robots, based on the acceptance scenarios. | The run passes on at least two maps with several seeds, and runs in a scheduled workflow. | Python | [#116](https://github.com/valtoryn/warehouse-robotics/issues/116) |
@@ -112,6 +118,8 @@ This document describes each step of the [roadmap](../../ROADMAP.md): what is do
 ## Phase 4: One operator interface
 
 **Goal:** An operator can see what happens, act on it and trust what the page shows. One page replaces three.
+
+**Tracking issue:** [Phase 4](https://github.com/valtoryn/warehouse-robotics/issues/350)
 
 **Starts:** After step 1.7. The plan (4.1) can start now.
 
@@ -130,11 +138,13 @@ This document describes each step of the [roadmap](../../ROADMAP.md): what is do
 | **4.7 History and replay** | Go back in time, and see orders, positions and events of that moment. | Replay shows only recorded data and is clearly marked. | Web | none yet |
 | **4.8 Readable and usable by keyboard** | Text of at least 12 px, contrast of at least 4.5:1, labels for a screen reader, and all actions by keyboard. | An automatic accessibility check reports no error on any view. | Web | [#318](https://github.com/valtoryn/warehouse-robotics/issues/318) |
 | **4.9 Small screens** | All tasks work at a width of 320 px. | The browser tests run at 320, 768 and 1440 px without sideways scrolling. | Web | [#317](https://github.com/valtoryn/warehouse-robotics/issues/317) |
-| **4.10 Retire the old pages** | The new page replaces the old ones after people outside the project have tried it. | At least three people `[REC]` finish a list of tasks without help. `/wms` and `/twin` lead to the new page. | Web, people to test | [#350](https://github.com/valtoryn/warehouse-robotics/issues/350) |
+| **4.10 Retire the old pages** | The new page replaces the old ones after people outside the project have tried it. | At least three people `[REC]` finish a list of tasks without help. `/wms` and `/twin` lead to the new page. | Web, people to test | none yet |
 
 ## Phase 5: Autonomy in physics simulation
 
 **Goal:** The behavior of the whole robot is tested in physics simulation, including what goes wrong, before any hardware is bought or moved.
+
+**Tracking issue:** [Phase 5](https://github.com/valtoryn/warehouse-robotics/issues/351)
 
 **Starts:** After step 1.1.
 
@@ -146,7 +156,7 @@ This document describes each step of the [roadmap](../../ROADMAP.md): what is do
 |---|---|---|---|---|
 | **5.1 Frames and files for several robots** | One rule for names and frames, and controller files that are generated for every robot. | Two and three robots start from the same generator without files written by hand. | ROS 2 | [#339](https://github.com/valtoryn/warehouse-robotics/issues/339), [#343](https://github.com/valtoryn/warehouse-robotics/issues/343) |
 | **5.2 Motion gate for several robots** | Each robot obeys only its own safety state. | Blocking one robot stops that robot in Gazebo while the others drive on. | ROS 2 | [#341](https://github.com/valtoryn/warehouse-robotics/issues/341) |
-| **5.3 Scenarios for several robots** | Scenarios start where their description says and cover meeting, crossing and queueing. | The three-robot check passes ten runs in a row `[REC]`. | ROS 2 | [#342](https://github.com/valtoryn/warehouse-robotics/issues/342), [#351](https://github.com/valtoryn/warehouse-robotics/issues/351) |
+| **5.3 Scenarios for several robots** | Scenarios start where their description says and cover meeting, crossing and queueing. | The three-robot check passes ten runs in a row `[REC]`. | ROS 2 | [#342](https://github.com/valtoryn/warehouse-robotics/issues/342) |
 | **5.4 Docking** | Drive to a charger, dock and leave again. A missed dock is noticed. | Docking works in at least 95 % of 40 runs `[REC]`, and a failed run ends in a safe state. | ROS 2 | [#340](https://github.com/valtoryn/warehouse-robotics/issues/340) |
 | **5.5 Localization that recovers** | The robot notices when its position is wrong and finds it again or stops. The source of the position can be exchanged (FR-A2). | A robot that is moved by hand in the simulation recovers or stops in every run. | ROS 2 | none yet |
 | **5.6 Loads** | The type, mass and size of a load change the speed, footprint and safety zones (FR-A3), and a pick is confirmed by a sensor in simulation. | A robot with a load keeps a larger distance and a lower speed, and a failed pick is reported. | ROS 2 | none yet |
@@ -161,6 +171,8 @@ This document describes each step of the [roadmap](../../ROADMAP.md): what is do
 
 **Goal:** First make the drive software correct on the virtual bus. Then connect real drives, sensors and the robot computer on a bench, where nothing can drive away.
 
+**Tracking issue:** [Phase 6](https://github.com/valtoryn/warehouse-robotics/issues/349)
+
 **Starts:** Steps 6.1 to 6.6 can start now and need no hardware. Steps 6.7 to 6.10 need parts.
 
 **What exists today:** Software for CiA 402 drives, a CAN transport and a bench test tool exist. They have only been used with virtual drives. The drive description is a placeholder.
@@ -170,7 +182,7 @@ This document describes each step of the [roadmap](../../ROADMAP.md): what is do
 | Step | Work | Done when | Needs | Issues |
 |---|---|---|---|---|
 | **6.1 Bus errors** | Bus-off is noticed, error frames are not read as drive messages, and an error reset is not a fault. | Each case is a test on the virtual bus. | Python | [#266](https://github.com/valtoryn/warehouse-robotics/issues/266), [#267](https://github.com/valtoryn/warehouse-robotics/issues/267) |
-| **6.2 Faults on the virtual bus** | The virtual bus can lose, delay and damage messages, and a virtual drive can stop answering. | The fault tests use it, and every fault has an expected reaction. | Python | [#335](https://github.com/valtoryn/warehouse-robotics/issues/335), [#349](https://github.com/valtoryn/warehouse-robotics/issues/349) |
+| **6.2 Faults on the virtual bus** | The virtual bus can lose, delay and damage messages, and a virtual drive can stop answering. | The fault tests use it, and every fault has an expected reaction. | Python | [#335](https://github.com/valtoryn/warehouse-robotics/issues/335) |
 | **6.3 Lost master** | The drive stops when the software that commands it stops. | Killing the daemon stops a virtual drive within the configured time. | Python | [#334](https://github.com/valtoryn/warehouse-robotics/issues/334) |
 | **6.4 Controlled stop** | Wait for standstill before the drive voltage is removed. | Tested with a drive that slows down and with one that does not answer. | Python | [#268](https://github.com/valtoryn/warehouse-robotics/issues/268) |
 | **6.5 Reliable client and daemon** | No waiting in the control loop, clear errors for wrong addresses, and state and fault that belong together. | The control loop keeps its time while the daemon is slow or gone. | C++, Python | [#336](https://github.com/valtoryn/warehouse-robotics/issues/336), [#337](https://github.com/valtoryn/warehouse-robotics/issues/337), [#68](https://github.com/valtoryn/warehouse-robotics/issues/68), [#69](https://github.com/valtoryn/warehouse-robotics/issues/69) |
@@ -185,6 +197,8 @@ This document describes each step of the [roadmap](../../ROADMAP.md): what is do
 ## Phase 7: First physical robot
 
 **Goal:** Build the first reference robot, with a safety system that does not depend on ROS, and measure what it really does.
+
+**Tracking issue:** [Phase 7](https://github.com/valtoryn/warehouse-robotics/issues/429)
 
 **Starts:** After phase 5 and phase 6.
 
@@ -211,6 +225,8 @@ This document describes each step of the [roadmap](../../ROADMAP.md): what is do
 
 **Goal:** Show that the platform is modular: a different robot is a configuration and a module, not a copy of the software.
 
+**Tracking issue:** [Phase 8](https://github.com/valtoryn/warehouse-robotics/issues/430)
+
 **Starts:** Steps 8.1 to 8.8 after phase 5, in simulation. Step 8.10 after phase 7.
 
 **What exists today:** Three configurations share one software, but all have a differential drive. Module descriptions and a compatibility check exist.
@@ -235,6 +251,8 @@ This document describes each step of the [roadmap](../../ROADMAP.md): what is do
 ## Phase 9: Pilot site and version 1.0
 
 **Goal:** Use the system in one real warehouse under agreed conditions, learn from it, and publish a version with stable interfaces.
+
+**Tracking issue:** [Phase 9](https://github.com/valtoryn/warehouse-robotics/issues/431)
 
 **Starts:** After phases 2, 3, 4 and 7.
 
