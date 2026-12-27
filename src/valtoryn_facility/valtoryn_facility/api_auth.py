@@ -147,6 +147,9 @@ ROUTE_SCOPES = {
     "post_v2_oms_create": (WMS_SCOPE, OPERATOR_SCOPE),
     "post_v2_oms_cancel": (WMS_SCOPE, OPERATOR_SCOPE),
     "post_v2_oms_retry": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_platform_session_start": (OPERATOR_SCOPE,),
+    "post_v2_platform_session_stop": (OPERATOR_SCOPE,),
+    "post_v2_platform_warehouse_register": (OPERATOR_SCOPE,),
     "post_v2_intelligence_allocate": (WMS_SCOPE, OPERATOR_SCOPE),
     "post_v2_intelligence_strategy": (OPERATOR_SCOPE,),
     "post_v2_intelligence_scenario_run": (OPERATOR_SCOPE,),
@@ -161,6 +164,8 @@ ROUTE_SCOPES = {
 # tests/test_v2_authorization.py fails if any other POST/DELETE route lacks a scope.
 UNSCOPED_COMPUTE_ROUTES = frozenset({
     "post_v2_routing_compare",
+    "post_v2_platform_sessions_compare",
+    "post_v2_platform_layout_validate",
     "post_v2_intelligence_route_recommend",
     "post_v2_intelligence_assistant",
 })

@@ -251,6 +251,7 @@ class TickMixin(_Host):
             # Record a replay frame periodically
             if int(t * 4) % 3 == 0:
                 self.snapshots.record_frame(self.v2_state(), min_interval_s=0.75)
+            self.platform.on_tick(elapsed)
 
     def _check_deadlocks(self, t: float) -> None:
         coord: FleetCoordinator = self.service.coordinator

@@ -463,10 +463,107 @@ export interface CustomScenarioConfig {
   depth_m: number;
   algorithm: AlgorithmMode;
   sim_speed: number;
+  random_seed?: number;
+  traffic_density?: 'low' | 'medium' | 'high';
   robots: { robot_id: string; at_node: string; battery: number }[];
   shelves: { label: string; x: number; y: number }[];
   obstacles: { label: string; edge_ids: string[]; node_ids: string[] }[];
   tasks: { pickup_node: string; dropoff_node: string; priority: number; sku: string }[];
+}
+
+export interface TwinSyncHealth {
+  warehouse_id: string;
+  sync_state: 'SYNCED' | 'STALE' | 'DISCONNECTED' | 'REPLAY' | 'WAITING';
+  data_origin: 'simulated' | 'replayed' | 'physical';
+  is_live_physical: boolean;
+  stale: boolean;
+  update_hz: number;
+  stale_after_s: number;
+  disconnect_after_s: number;
+  sequence: number;
+  age_seconds: number | null;
+  last_sim_time: number | null;
+  state_checksum: string;
+  avg_ingest_ms: number;
+  p95_ingest_ms: number;
+  dropped_updates: number;
+  reconnect_count: number;
+  consistency_ok: boolean;
+  consistency_issues: string[];
+  recent_events: { ts: number; kind: string; detail: string }[];
+}
+
+export interface PlatformSyncSummary {
+  warehouse_id: string;
+  sync: TwinSyncHealth;
+  active_session_id: string | null;
+  warehouse_count: number;
+  session_count: number;
+  deployment: Record<string, unknown>;
+}
+
+export interface ReplaySessionMeta {
+  session_id: string;
+  warehouse_id: string;
+  name: string;
+  recorded_origin: string;
+  seed: number | null;
+  config: Record<string, unknown>;
+  status: 'RECORDING' | 'COMPLETED';
+  started_at: number;
+  ended_at: number | null;
+  frame_count: number;
+  event_count: number;
+}
+
+export interface WarehouseSummary {
+  warehouse_id: string;
+  name: string;
+  facility_ref: string;
+  data_origin: string;
+  is_primary: boolean;
+  robot_count: number;
+  active_robots: number;
+  idle_robots: number;
+  tasks_completed: number;
+  tasks_pending: number;
+  throughput_per_hour: number;
+  fleet_utilization_pct: number;
+  avg_delivery_time_s: number;
+  total_energy_wh: number;
+  avg_uptime_pct: number;
+  top_congestion_zone: string;
+  top_congestion_score: number;
+  inventory_units: number;
+  low_stock_count: number;
+  sim_time_s: number;
+}
+
+export interface CrossWarehouseReport {
+  evidence: string;
+  warehouse_count: number;
+  totals: {
+    total_robots: number;
+    total_tasks_completed: number;
+    avg_fleet_utilization_pct: number;
+    avg_equipment_availability_pct: number;
+    total_energy_wh: number;
+  };
+  warehouses: WarehouseSummary[];
+  recommendations: string[];
+}
+
+export interface LayoutValidationResult {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+  summary: {
+    name?: string;
+    nodes?: number;
+    edges?: number;
+    zones?: number;
+    assets?: number;
+  };
 }
 
 export interface TwinState {
@@ -539,6 +636,7 @@ export interface TwinState {
   zone_occupancy?: ZoneOccupancyEntry[];
   snapshots_count?: number;
   replay_frames_count?: number;
+  platform_sync?: TwinSyncHealth;
   assistant_mode: string;
   disclaimer: string;
 }
