@@ -7,27 +7,22 @@ Writes machine-readable output to ``generated/twin_platform_benchmark.json``.
 from __future__ import annotations
 
 import json
-import sys
 import tempfile
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-for pkg in ("valtoryn_facility", "valtoryn_drive", "valtoryn_lifecycle", "valtoryn_safety"):
-    p = str(ROOT / "src" / pkg)
-    if p not in sys.path:
-        sys.path.insert(0, p)
+from valtoryn_facility.coordinator import FleetCoordinator
+from valtoryn_facility.dispatch import RobotState
+from valtoryn_facility.facility_model import load_facility
+from valtoryn_facility.layout_editor import validate_layout
+from valtoryn_facility.order_service import OrderService
+from valtoryn_facility.replay_sessions import SessionReplayStore
+from valtoryn_facility.sim import LiveSimController
+from valtoryn_facility.twin_core import DEFAULT_ROBOT_CAPS
+from valtoryn_facility.twin_sync import TwinSyncEngine
+from valtoryn_facility.warehouse_registry import WarehouseRegistry
 
-from valtoryn_facility.coordinator import FleetCoordinator  # noqa: E402
-from valtoryn_facility.dispatch import RobotState  # noqa: E402
-from valtoryn_facility.facility_model import load_facility  # noqa: E402
-from valtoryn_facility.layout_editor import validate_layout  # noqa: E402
-from valtoryn_facility.order_service import OrderService  # noqa: E402
-from valtoryn_facility.replay_sessions import SessionReplayStore  # noqa: E402
-from valtoryn_facility.sim import LiveSimController  # noqa: E402
-from valtoryn_facility.twin_core import DEFAULT_ROBOT_CAPS  # noqa: E402
-from valtoryn_facility.twin_sync import TwinSyncEngine  # noqa: E402
-from valtoryn_facility.warehouse_registry import WarehouseRegistry  # noqa: E402
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def _pcts(samples_ms: list[float]) -> dict[str, float]:

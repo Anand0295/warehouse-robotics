@@ -133,6 +133,24 @@ class TestTwinSyncEngine(unittest.TestCase):
         with self.assertRaises(ValueError):
             eng.ingest_state(_sample_state(4.0), origin="unknown")
 
+        # Missing robot_id, duplicate order_id, manual reconnect, and reset
+        st_edge = _sample_state(5.0)
+        st_edge["robots"].append({"at_node": "pick_1"})
+        st_edge["orders"].append({"order_id": "ord-1", "state": "PENDING"})
+        h_edge = eng.ingest_state(st_edge, wall_time=104.0)
+        self.assertFalse(h_edge["consistency_ok"])
+        edge_issues = " ".join(h_edge["consistency_issues"])
+        self.assertIn("missing robot_id", edge_issues)
+        self.assertIn("duplicate order_id", edge_issues)
+
+        eng.mark_disconnected("manual test", wall_time=105.0)
+        h_rec = eng.reconnect(wall_time=106.0)
+        self.assertEqual(h_rec["sync_state"], "SYNCED")
+        self.assertEqual(h_rec["reconnect_count"], 1)
+
+        eng.reset()
+        self.assertEqual(eng.health(now_wall=107.0)["sync_state"], "WAITING")
+
 
 class TestSessionReplayStore(unittest.TestCase):
     def test_record_replay_isolation_compare_export_and_backup(self) -> None:
@@ -187,6 +205,21 @@ class TestSessionReplayStore(unittest.TestCase):
                     self.assertEqual(len(reloaded.list_sessions("wh_a")), 3)
                 finally:
                     reloaded.close()
+
+                # Edge paths: blank warehouse_id, active session lookup, unknown IDs, time window filter
+                with self.assertRaises(ValueError):
+                    store.start_session("   ")
+                s_act = store.start_session("wh_filter", "Filter Run")
+                self.assertEqual(store.active_session_id("wh_filter"), s_act["session_id"])
+                for t in (2.0, 5.0, 9.0):
+                    store.record_frame(s_act["session_id"], "wh_filter", _sample_state(t))
+                window = store.get_frames(s_act["session_id"], "wh_filter", from_t=4.0, to_t=8.0)
+                self.assertEqual(window["count"], 1)
+                self.assertEqual(window["frames"][0]["sim_time"], 5.0)
+                with self.assertRaises(KeyError):
+                    store.stop_session("ses-missing", "wh_filter")
+                with self.assertRaises(KeyError):
+                    store.record_frame("ses-missing", "wh_filter", _sample_state(1.0))
             finally:
                 store.close()
 
@@ -208,6 +241,12 @@ class TestWarehouseRegistry(unittest.TestCase):
             reg.register_warehouse(warehouse_id="site_ref", facility_path=REF_MAP)
         with self.assertRaises(ValueError):
             reg.register_warehouse(warehouse_id="bad id!!", facility_path=REF_MAP)
+        with self.assertRaises(ValueError):
+            reg.register_warehouse(warehouse_id="site_missing", facility_path="facilities/nope.yaml")
+        with self.assertRaises(KeyError):
+            reg.get_service("site_unknown")
+        with self.assertRaises(KeyError):
+            reg.warehouse_summary("site_unknown")
 
         # Mutate inventory on primary; secondary must remain untouched
         before_sec_units = reg.warehouse_summary("site_ref")["inventory_units"]
@@ -268,6 +307,48 @@ class TestLayoutEditor(unittest.TestCase):
         for needle in ("name", "default_speed", "duplicate node", "finite", "self-loop", "missing", "disconnected", "zone_type", "polygon", "parent_node"):
             self.assertIn(needle, joined)
 
+        # Non-object layout, wrong collection types, malformed entries, and non-standard types
+        self.assertFalse(validate_layout("not-a-dict")["valid"])  # type: ignore[arg-type]
+        malformed = {
+            "name": "Malformed",
+            "nodes": "oops",
+            "edges": "oops",
+            "zones": "oops",
+            "assets": "oops",
+        }
+        self.assertFalse(validate_layout(malformed)["valid"])
+        entry_res = validate_layout(
+            {
+                "name": "Bad Entries",
+                "nodes": [
+                    "bad",
+                    {"id": ""},
+                    {"id": "a", "node_type": "custom_pad", "pose": {"x": 0.0, "y": 0.0}},
+                    {"id": "b", "node_type": "waypoint", "pose": {"x": 1.0, "y": 0.0}},
+                ],
+                "edges": [
+                    "bad",
+                    {"id": ""},
+                    {"id": "e1", "start_node": "a", "end_node": "b"},
+                    {"id": "e1", "start_node": "a", "end_node": "b"},
+                ],
+                "zones": [
+                    "bad",
+                    {"id": ""},
+                    {"id": "z1", "zone_type": "keep_out", "polygon": [["x", 0], [1, 0], [0, 1]]},
+                    {"id": "z1", "zone_type": "keep_out", "polygon": [[0, 0], [1, 0], [0, 1]]},
+                ],
+                "assets": [
+                    "bad",
+                    {"id": ""},
+                    {"id": "a1", "asset_type": "custom_asset", "parent_node": "a"},
+                    {"id": "a1", "asset_type": "pick_station", "parent_node": "a"},
+                ],
+            }
+        )
+        self.assertFalse(entry_res["valid"])
+        self.assertEqual(len(entry_res["warnings"]), 2)
+
 
 class TestScenarioAndDeployment(unittest.TestCase):
     def test_seeded_workload_reproducibility(self) -> None:
@@ -309,6 +390,18 @@ class TestScenarioAndDeployment(unittest.TestCase):
         bad_vals = evaluate_deployment({"VALTORYN_PROFILE": "staging", "VALTORYN_PORT": "99999", "VALTORYN_SYNC_HZ": "100"})
         self.assertFalse(bad_vals["valid"])
         self.assertEqual(len(bad_vals["issues"]), 3)
+
+        bad_parse = evaluate_deployment(
+            {
+                "VALTORYN_PROFILE": "dev",
+                "VALTORYN_PORT": "abc",
+                "VALTORYN_SYNC_HZ": "fast",
+                "VALTORYN_STALE_AFTER_S": "never",
+            }
+        )
+        self.assertFalse(bad_parse["valid"])
+        self.assertEqual(len(bad_parse["issues"]), 3)
+        self.assertFalse(evaluate_deployment({"VALTORYN_PROFILE": "dev", "VALTORYN_STALE_AFTER_S": "0"})["valid"])
 
 
 class TestPlatformHttpApi(unittest.TestCase):
@@ -399,6 +492,29 @@ class TestPlatformHttpApi(unittest.TestCase):
         code, dep = self._req("GET", "/v2/platform/deployment")
         self.assertEqual(code, 200)
         self.assertEqual(dep["deployment_state"], "configured_not_verified_live")
+
+        # Sessions listing + 400/404 error handlers
+        code, ses_list = self._req("GET", "/v2/platform/sessions")
+        self.assertEqual(code, 200)
+        self.assertGreaterEqual(ses_list["count"], 2)
+        self.assertEqual(self._req("POST", "/v2/platform/sessions/start", {"warehouse_id": "nope"})[0], 400)
+        self.assertEqual(self._req("POST", "/v2/platform/sessions/ses-missing/stop", {})[0], 404)
+        self.assertEqual(self._req("GET", "/v2/platform/sessions/ses-missing/frames")[0], 404)
+        self.assertEqual(self._req("GET", "/v2/platform/sessions/ses-missing/export")[0], 404)
+        self.assertEqual(self._req("POST", "/v2/platform/sessions/compare", {"session_a": "x", "session_b": "y"})[0], 404)
+        self.assertEqual(self._req("POST", "/v2/platform/warehouses", {"warehouse_id": "bad id!", "facility_path": "facilities/warehouse_ref.yaml"})[0], 400)
+        self.assertEqual(self._req("GET", "/v2/platform/warehouses/nope/state")[0], 404)
+
+        # Platform hub reset & stale active session guard
+        hub = self.svc.twin.platform
+        hub._active_session_id = "ses-deleted"
+        hub._tick_counter = 0
+        hub.on_tick(0.25)
+        self.assertIsNone(hub._active_session_id)
+        hub.reset()
+        self.assertEqual(hub.sync.health()["sync_state"], "WAITING")
+        from valtoryn_facility.twin_platform import _env_float
+        self.assertEqual(_env_float("VALTORYN_NONEXISTENT_TEST_VAR", 3.5), 3.5)
 
 
 if __name__ == "__main__":
