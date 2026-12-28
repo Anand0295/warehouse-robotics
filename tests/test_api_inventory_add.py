@@ -174,6 +174,30 @@ class V2InventoryAddSkuTests(ScopeTestBase):
         self.assertEqual(payload["item"]["name"], "New item")
         self.assertEqual(payload["item"]["quantity"], 3)
 
+    def test_existing_sku_returns_409_without_overwriting_item(self) -> None:
+        headers = bearer(OPERATOR.token)
+        status, before = self.request("GET", "/v2/inventory", headers=headers)
+        self.assertEqual(status, 200, before)
+        for sku in ("SKU-101", "sku-101", "  SKU-101  "):
+            with self.subTest(sku=sku):
+                status, payload = self.request(
+                    "POST",
+                    "/v2/inventory/items",
+                    {"sku": sku, "name": "Replacement", "quantity": 1},
+                    headers=headers,
+                )
+                self.assertEqual(status, 409, payload)
+                self.assertEqual(payload["error"]["code"], "SKU_ALREADY_EXISTS")
+                self.assertIn("SKU-101", payload["error"]["detail"])
+
+                status, payload = self.request("GET", "/v2/inventory", headers=headers)
+                self.assertEqual(status, 200, payload)
+                self.assertEqual(payload["items"], before["items"])
+                self.assertEqual(payload["movements"], before["movements"])
+        item = next(item for item in payload["items"] if item["sku"] == "SKU-101")
+        self.assertEqual(item["name"], "LiDAR Sensor Module")
+        self.assertEqual(item["quantity"], 42)
+
 
 if __name__ == "__main__":
     unittest.main()
