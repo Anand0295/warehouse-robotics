@@ -14,6 +14,7 @@ Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRES
 
 ## 2026-12-28: contributor changes
 
+- xxyy2024 made the inventory refuse an SKU that already exists; before, the stored item was overwritten ([#456](https://github.com/valtoryn/warehouse-robotics/pull/456)).
 - h55n made the self-check of the API server work with TLS and the start message show the options in use ([#452](https://github.com/valtoryn/warehouse-robotics/pull/452)). This closes audit finding `PY-13`.
 - xxyy2024 fixed connection resets on macOS when many requests arrive at once ([#360](https://github.com/valtoryn/warehouse-robotics/pull/360)), and improved the test for it. The macOS item of [#306](https://github.com/valtoryn/warehouse-robotics/issues/306) is done; the Windows items are open.
 
