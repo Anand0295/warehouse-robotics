@@ -235,7 +235,15 @@ def main() -> int:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
-    return 0
+    det = report["detection"]
+    ha = report["allocation_health_aware"]
+    ok = (
+        det["fn"] == 0
+        and det["fp"] == 0
+        and ha["assigned_to_unhealthy_or_degraded"] == 0
+        and ha["orders_completed"] == args.orders
+    )
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
