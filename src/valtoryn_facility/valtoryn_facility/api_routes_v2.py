@@ -17,6 +17,7 @@ from .api_common import (
     _optional_text,
     _required_text,
 )
+from .inventory import DuplicateSkuError
 
 
 if TYPE_CHECKING:
@@ -177,6 +178,8 @@ class V2RoutesMixin(_Host):
                 timestamp=self.service.twin.now(),
             )
             return 201, {"item": item}
+        except DuplicateSkuError as exc:
+            raise ApiError(409, "SKU_ALREADY_EXISTS", str(exc)) from exc
         except (KeyError, ValueError) as exc:
             raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
 

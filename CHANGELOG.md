@@ -58,7 +58,12 @@ HTTP API and server
 
 - A request with a robot id, start node or SKU that is not text is refused before anything changes. Before, such a robot id could make later requests fail with 500. ([#356](https://github.com/valtoryn/warehouse-robotics/pull/356))
 - A maintenance fault or service job for an unknown robot returns 404, and an id that is not text returns 400. Before, both were recorded. (tsomoore, [#364](https://github.com/valtoryn/warehouse-robotics/pull/364))
+- Adding an SKU that already exists returns 409 and leaves the stored item unchanged. Before, it replaced the name and the quantity. (xxyy2024, [#456](https://github.com/valtoryn/warehouse-robotics/pull/456))
 - Adding or replenishing an item without a valid `sku` returns 400. An unknown SKU still returns 404 when replenishing. (DankOMaster, [#289](https://github.com/valtoryn/warehouse-robotics/pull/289); osamaPY, [#288](https://github.com/valtoryn/warehouse-robotics/pull/288))
+- Two API servers that share one `--rate-limit-path` no longer write the same temporary file, a slow disk no longer blocks other requests, and an existing file keeps its permissions. (h55n, [#435](https://github.com/valtoryn/warehouse-robotics/pull/435))
+- Adding an obstacle with an edge or node id that is unknown, `null` or not text returns 400 and names the field. Before, some of these returned 500, and unknown ids were ignored. (Djekia, [#433](https://github.com/valtoryn/warehouse-robotics/pull/433))
+- `serve_fleet_api.py --self-check` works with `--cert` and `--key` and verifies the certificate. The start message shows whether authentication, TLS and saved state are on. (h55n, [#452](https://github.com/valtoryn/warehouse-robotics/pull/452))
+- The API server lets more connections wait when many arrive at once. On macOS, some of them were reset before. (xxyy2024, [#360](https://github.com/valtoryn/warehouse-robotics/pull/360))
 - An empty, missing or unreadable token file stops the server with one clear line. (osamaPY, [#355](https://github.com/valtoryn/warehouse-robotics/pull/355))
 
 ROS 2 and simulation
@@ -66,12 +71,14 @@ ROS 2 and simulation
 - With `safety_gate:=True`, the motion gate is the only publisher of the drive command, and each robot has its own gate. Before, Nav2's collision monitor published next to it, and the extra robots had no gate. The gate is a software function, not a certified safety function. ([#277](https://github.com/valtoryn/warehouse-robotics/pull/277))
 - The gate sends zero velocity when the last request is older than 0.5 s. Before, it repeated the last request without end. ([#277](https://github.com/valtoryn/warehouse-robotics/pull/277))
 - The Nav2 dock is at the charger and names the right plugin. No docking run has been done yet. ([#279](https://github.com/valtoryn/warehouse-robotics/pull/279))
+- `sim_bringup.launch.py` names the missing robot file and the command that creates it, also for the second and third robot. Its argument `controllers_file`, which had no effect, is removed. (aikyaam, [#357](https://github.com/valtoryn/warehouse-robotics/pull/357))
 - The task executor refuses a `loop_rate_hz` that is zero, negative or not finite, and shuts down on every exit path. (Muzzy5150, [#283](https://github.com/valtoryn/warehouse-robotics/pull/283))
 
 Tools
 
 - `run_scenarios.py --runs` with a simulation that is already running resets the robot's position estimate between runs, and prints a warning when that fails. Before, the reset message was malformed and the error was hidden. Not yet run in a live simulation. ([#373](https://github.com/valtoryn/warehouse-robotics/pull/373))
 - The ROS and Gazebo check launchers work from a folder whose name has spaces or shell characters, and do not run such a name as a command. ([#371](https://github.com/valtoryn/warehouse-robotics/pull/371))
+- A facility map with NaN or infinite numbers is refused, by `check_facility.py` and when the map is loaded. A map with the wrong shape gives a readable error; it ended in a traceback before. (Djekia, [#450](https://github.com/valtoryn/warehouse-robotics/pull/450))
 - `check_params.py` uses the path it is given. (Nurik0016, [#234](https://github.com/valtoryn/warehouse-robotics/pull/234))
 - `check_params.py` prints a readable error for broken YAML, a file it cannot read and a directory. All errors go to stderr; schema errors went to stdout before. (Nurik0016, [#381](https://github.com/valtoryn/warehouse-robotics/pull/381))
 - `check_params.py` refuses a file whose `parameters` is missing or not a list, and entries that are not mappings, with or without `jsonschema` installed. (Nurik0016, [#387](https://github.com/valtoryn/warehouse-robotics/pull/387))
@@ -85,6 +92,5 @@ Tools
 - The gateway does not follow the route of a VDA 5050 order. It plans its own way from the first to the last node, and reports an order that returns to its start as completed without driving ([#363](https://github.com/valtoryn/warehouse-robotics/issues/363)).
 - Nothing tells the drive to stop when the drive daemon dies ([#334](https://github.com/valtoryn/warehouse-robotics/issues/334)).
 - The gateway accepts VDA 5050 orders of two or more nodes with actions, but does not perform the actions ([#323](https://github.com/valtoryn/warehouse-robotics/issues/323)).
-- Adding an SKU that already exists overwrites the stored item ([#291](https://github.com/valtoryn/warehouse-robotics/issues/291)).
 
 The other open work is in the [roadmap](ROADMAP.md).

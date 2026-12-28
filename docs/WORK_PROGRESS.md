@@ -12,6 +12,20 @@ Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRES
 - Phase numbers of old plans were removed from code, configuration and tests, and a test keeps them out ([#415](https://github.com/valtoryn/warehouse-robotics/issues/415)). The field `phase5_closure` of the site pilot file keeps its name, so existing files stay valid.
 - Paused robots no longer get new orders ([#278](https://github.com/valtoryn/warehouse-robotics/issues/278)). This came with [#393](https://github.com/valtoryn/warehouse-robotics/pull/393) and was checked again today.
 
+## 2026-12-28: contributor changes
+
+- xxyy2024 made the inventory refuse an SKU that already exists; before, the stored item was overwritten ([#456](https://github.com/valtoryn/warehouse-robotics/pull/456)).
+- h55n made the self-check of the API server work with TLS and the start message show the options in use ([#452](https://github.com/valtoryn/warehouse-robotics/pull/452)). This closes audit finding `PY-13`.
+- xxyy2024 fixed connection resets on macOS when many requests arrive at once ([#360](https://github.com/valtoryn/warehouse-robotics/pull/360)), and improved the test for it. The macOS item of [#306](https://github.com/valtoryn/warehouse-robotics/issues/306) is done; the Windows items are open.
+
+## 2026-12-27: contributor changes
+
+- h55n fixed the shared temporary file of the rate-limit data ([#435](https://github.com/valtoryn/warehouse-robotics/pull/435)). This closes audit finding `PY-15`.
+- Djekia made the facility map check refuse NaN and infinite numbers and stop after schema errors ([#450](https://github.com/valtoryn/warehouse-robotics/pull/450)).
+- Djekia made the obstacle route refuse wrong and unknown ids, and added a test that restores a snapshot with an obstacle ([#433](https://github.com/valtoryn/warehouse-robotics/pull/433)).
+- aikyaam made the simulation launch name a missing robot file and removed an unused argument ([#357](https://github.com/valtoryn/warehouse-robotics/pull/357)). This closes audit finding `ROS-11`.
+- dantebo3010 added the first direct tests for the link, citation and structure rules of `tools/check_docs.py` ([#233](https://github.com/valtoryn/warehouse-robotics/pull/233)).
+
 ## 2026-12-26: new contributor issues
 
 - The API, the order and inventory code, the command-line tools and the web panels were tested with wrong and unusual input. The problems that had no issue yet are now #394 to #415; each defect in them was reproduced on `main` first.
