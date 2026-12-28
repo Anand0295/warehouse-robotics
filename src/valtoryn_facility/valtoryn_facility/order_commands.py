@@ -548,3 +548,51 @@ class OrderCommandsMixin(OrderViewsMixin):
                 "actions": actions,
                 "traffic": self.coordinator.traffic_snapshot(t),
             }
+
+    # ---- predictive fleet health & maintenance -------------------------
+    def fleet_health_state(self) -> dict[str, Any]:
+        with self._lock:
+            return self.coordinator.health_snapshot(self.now())
+
+    @_mutating
+    def record_robot_health(self, robot_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        from .health_telemetry import RobotHealthSample
+
+        with self._lock:
+            robot = self._robot(robot_id)
+            t = self._time(body)
+            payload = dict(body)
+            payload["robot_id"] = robot_id
+            payload["timestamp"] = t
+            payload.setdefault("data_origin", "diagnostics")
+            payload.setdefault("is_simulated", payload["data_origin"] != "hardware")
+            try:
+                sample = RobotHealthSample.from_dict(payload)
+                result = self.coordinator.record_health_telemetry(sample)
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+            self._persist()
+            return {"result": result, "robot": self._robot_view(robot)}
+
+    @_mutating
+    def health_maintenance_action(self, body: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            robot_id = self._string(body, "robot_id", required=True)
+            self._robot(robot_id)
+            action = (self._string(body, "action", required=True)).lower()
+            t = self._time(body)
+            try:
+                if action == "schedule":
+                    task_type = self._string(body, "task_type", required=False) or "preventive_inspection"
+                    note = self._string(body, "note", required=False)
+                    res = self.coordinator.schedule_robot_maintenance(robot_id, task_type, note, t)
+                elif action == "start":
+                    res = self.coordinator.start_robot_maintenance(robot_id, t)
+                elif action == "complete":
+                    res = self.coordinator.complete_robot_maintenance(robot_id, t)
+                else:
+                    raise ApiError(400, "INVALID_REQUEST", "'action' must be 'schedule', 'start', or 'complete'")
+            except ValueError as exc:
+                raise ApiError(409, "MAINTENANCE_CONFLICT", str(exc)) from exc
+            self._persist()
+            return {"result": res, "health": self.coordinator.health_snapshot(t)}

@@ -209,6 +209,9 @@
             <button type="button" class="tab-btn" data-tab="analytics" role="tab" aria-selected="false">
               KPIs &amp; Bottlenecks
             </button>
+            <button type="button" class="tab-btn" data-tab="health" role="tab" aria-selected="false">
+              Fleet Health
+            </button>
             <button type="button" class="tab-btn" data-tab="operator" role="tab" aria-selected="false">
               Operator Override
               <span class="tab-badge" id="operator-fault-badge" hidden>0</span>
@@ -370,7 +373,53 @@
             </div>
           </div>
 
-          <!-- TAB 3: Operator Override & Audit -->
+          <!-- TAB 3: Predictive Fleet Health & Maintenance -->
+          <div class="tab-pane" id="tab-health" role="tabpanel">
+            <div class="kpi-grid" id="health-kpi-grid"></div>
+            <div class="hint-text" id="health-disclaimer">Simulated telemetry models are labeled explicitly and are not certified hardware diagnostics.</div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Robot Health Scores, Battery &amp; Availability</h3>
+                <span class="hint-text mono" id="health-summary-meta">—</span>
+              </div>
+              <div id="health-robot-list" class="fault-list"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Health Score Trend</h3>
+                <span class="hint-text">Recent normalized samples (0–100)</span>
+              </div>
+              <div id="chart-health-trend" class="chart-box"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Anomaly Alerts</h3>
+                <span class="hint-text">Evidence-backed detections</span>
+              </div>
+              <div id="health-anomalies" class="fault-list"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Maintenance Recommendations</h3>
+                <span class="hint-text">Scope: operator / admin</span>
+              </div>
+              <div id="health-recommendations" class="fault-list"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Scheduled &amp; Maintenance History</h3>
+                <span class="hint-text">Audit trail</span>
+              </div>
+              <div id="health-maintenance-history" class="fault-list"></div>
+            </div>
+          </div>
+
+          <!-- TAB 4: Operator Override & Audit -->
           <div class="tab-pane" id="tab-operator" role="tabpanel">
             <div class="operator-summary" id="operator-summary"></div>
             <div class="feedback-banner" id="operator-feedback" hidden></div>

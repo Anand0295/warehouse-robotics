@@ -332,6 +332,7 @@ def coordinator_to_dict(coordinator: FleetCoordinator) -> dict[str, Any]:
             evt.to_dict() for evt in coordinator.reassignment_events
         ],
         "traffic": coordinator.traffic_manager.to_dict(),
+        "health": coordinator.health_engine.to_dict(),
     }
 
 
@@ -468,6 +469,7 @@ def coordinator_from_dict(
         for raw in data.get("reassignment_events", [])
     ]
     coordinator.traffic_manager.load_dict(data.get("traffic"))
+    coordinator.health_engine.load_dict(data.get("health"))
     return coordinator
 
 

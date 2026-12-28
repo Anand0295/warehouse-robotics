@@ -200,6 +200,13 @@ class FleetApiHandler(V1RoutesMixin, V2RoutesMixin, FleetApiHandlerBase):
         ("POST", rf"{_PREFIX}/reassignment/reconcile$", "post_reassignment_reconcile"),
         ("GET", rf"{_PREFIX}/traffic$", "get_traffic"),
         ("POST", rf"{_PREFIX}/traffic/resolve$", "post_traffic_resolve"),
+        ("GET", rf"{_PREFIX}/health/fleet$", "get_fleet_health"),
+        (
+            "POST",
+            rf"{_PREFIX}/robots/(?P<robot_id>[^/]+)/health$",
+            "post_robot_health",
+        ),
+        ("POST", rf"{_PREFIX}/health/maintenance$", "post_health_maintenance"),
         ("GET", rf"{_PREFIX}/snapshot$", "get_snapshot"),
     )
 

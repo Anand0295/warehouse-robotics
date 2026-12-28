@@ -925,6 +925,7 @@
     renderStopBuilder();
     renderOrders();
     renderAnalyticsPanel();
+    renderHealthPanel();
     renderOperatorPanel();
   }
 
@@ -1080,6 +1081,7 @@
               <span>Node: <strong>${escapeHtml(r.at_node)}</strong></span>
               <span>Order: <strong>${escapeHtml(r.active_order_id || "—")}</strong></span>
             </div>
+            ${r.health_score !== null && r.health_score !== undefined ? `<div class="robot-meta-row mono"><span>Health: <strong>${Number(r.health_score).toFixed(1)}</strong> (${escapeHtml(r.health_status || "HEALTHY")}${r.health_simulated ? " sim" : ""})</span><span>${r.in_maintenance ? "MAINT" : ""}</span></div>` : ""}
             <div class="battery-wrap mono">
               <span style="font-size:11px;color:${batCol};font-weight:700;">${r.charge_docked ? "⚡" : ""}${pct}%</span>
               <div class="battery-track">
@@ -1749,6 +1751,144 @@
     panel.innerHTML = parts.join("");
   }
 
+  function healthBadge(status) {
+    switch (status) {
+      case "CRITICAL": return `<span class="badge badge-rose">CRITICAL</span>`;
+      case "DEGRADED": return `<span class="badge badge-amber">DEGRADED</span>`;
+      case "WARNING": return `<span class="badge badge-amber">WARNING</span>`;
+      default: return `<span class="badge badge-emerald">HEALTHY</span>`;
+    }
+  }
+
+  function renderHealthPanel() {
+    const kpiEl = $("health-kpi-grid");
+    const listEl = $("health-robot-list");
+    const chartEl = $("chart-health-trend");
+    const anomEl = $("health-anomalies");
+    const recEl = $("health-recommendations");
+    const histEl = $("health-maintenance-history");
+    if (!kpiEl || !listEl || !chartEl || !anomEl || !recEl || !histEl) return;
+
+    const health = state.live?.health;
+    if (!health) {
+      kpiEl.innerHTML = "";
+      listEl.innerHTML = `<div class="empty-state">Health telemetry unavailable.</div>`;
+      return;
+    }
+
+    const disc = $("health-disclaimer");
+    if (disc && health.disclaimer) disc.textContent = health.disclaimer;
+
+    const sum = health.summary || {};
+    kpiEl.innerHTML = `
+      <div class="kpi-tile"><span class="kpi-tile-label">Avg Score</span><span class="kpi-tile-val mono">${sum.avg_health_score ?? "—"}</span></div>
+      <div class="kpi-tile"><span class="kpi-tile-label">Healthy</span><span class="kpi-tile-val mono">${sum.healthy_count ?? 0}</span></div>
+      <div class="kpi-tile"><span class="kpi-tile-label">Warn / Degraded</span><span class="kpi-tile-val mono">${(sum.warning_count ?? 0) + (sum.degraded_count ?? 0)}</span></div>
+      <div class="kpi-tile"><span class="kpi-tile-label">Critical</span><span class="kpi-tile-val mono">${sum.critical_count ?? 0}</span></div>
+      <div class="kpi-tile"><span class="kpi-tile-label">Anomalies</span><span class="kpi-tile-val mono">${sum.active_anomalies ?? 0}</span></div>
+      <div class="kpi-tile"><span class="kpi-tile-label">In Maint</span><span class="kpi-tile-val mono">${sum.in_maintenance_count ?? 0}</span></div>
+    `;
+    const meta = $("health-summary-meta");
+    if (meta) {
+      meta.textContent = `score ${sum.avg_scoring_latency_us ?? 0}us · anom ${sum.avg_anomaly_latency_us ?? 0}us`;
+    }
+
+    const robots = health.robots || [];
+    listEl.innerHTML = robots.length
+      ? robots.map((r) => {
+          const batt = r.latest_sample?.battery_pct ?? r.battery_pct_coord ?? "—";
+          const simTag = r.simulated_data ? `<span class="badge badge-muted">SIM</span>` : "";
+          const maintBtn = r.in_maintenance
+            ? `<button type="button" class="btn btn-xs btn-success" data-maint-action="complete" data-robot="${escapeHtml(r.robot_id)}">Complete Maint</button>`
+            : `<button type="button" class="btn btn-xs btn-secondary" data-maint-action="schedule" data-robot="${escapeHtml(r.robot_id)}">Schedule</button>
+               <button type="button" class="btn btn-xs btn-warn" data-maint-action="start" data-robot="${escapeHtml(r.robot_id)}">Start Maint</button>`;
+          return `
+            <div class="fault-card ${r.status === "CRITICAL" ? "severe" : r.status === "DEGRADED" ? "warning" : ""}">
+              <div class="order-card-head">
+                <strong class="mono">${escapeHtml(r.robot_id)} · ${r.score !== null && r.score !== undefined ? Number(r.score).toFixed(1) : "—"}/100</strong>
+                <span>${healthBadge(r.status)} ${simTag}</span>
+              </div>
+              <div class="order-meta mono">
+                <span>Battery: ${escapeHtml(String(batt))}%</span>
+                <span>State: ${escapeHtml(r.lifecycle_state || "AVAILABLE")}</span>
+                <span>Avail: ${r.in_maintenance ? "MAINT" : r.available ? "YES" : "NO"}</span>
+                <span>Conf: ${Math.round((r.confidence || 0) * 100)}%</span>
+              </div>
+              <div class="order-detail-box mono">${escapeHtml((r.reasons || []).join("; "))}</div>
+              <div class="order-actions">${maintBtn}</div>
+            </div>`;
+        }).join("")
+      : `<div class="empty-state">No robots tracked yet.</div>`;
+
+    // SVG health score trend chart
+    const seriesList = robots.filter((r) => (r.score_history || []).length > 0);
+    if (!seriesList.length) {
+      chartEl.innerHTML = `<div class="empty-state">Ingest health telemetry samples to view score trends.</div>`;
+    } else {
+      const w = 380, h = 130, padL = 28, padB = 18;
+      const plotW = w - padL - 10, plotH = h - 12 - padB;
+      const maxPts = Math.max(2, ...seriesList.map((r) => r.score_history.length));
+      const lines = seriesList.map((r, idx) => {
+        const col = robotColor(r.robot_id, idx);
+        const pts = r.score_history.map((p, i) => {
+          const x = padL + (i / Math.max(1, maxPts - 1)) * plotW;
+          const y = 12 + plotH - (Math.max(0, Math.min(100, Number(p.score))) / 100) * plotH;
+          return `${x.toFixed(1)},${y.toFixed(1)}`;
+        }).join(" ");
+        return `<polyline fill="none" stroke="${col}" stroke-width="2" points="${pts}"><title>${escapeHtml(r.robot_id)}</title></polyline>`;
+      }).join("");
+      chartEl.innerHTML = `
+        <svg viewBox="0 0 ${w} ${h}" class="cycle-svg mono" role="img" aria-label="Robot health score trends">
+          <line x1="${padL}" y1="12" x2="${padL}" y2="${12 + plotH}" stroke="#334155" stroke-width="1" />
+          <line x1="${padL}" y1="${12 + plotH}" x2="${w - 10}" y2="${12 + plotH}" stroke="#334155" stroke-width="1" />
+          <line x1="${padL}" y1="${(12 + plotH * 0.4).toFixed(1)}" x2="${w - 10}" y2="${(12 + plotH * 0.4).toFixed(1)}" stroke="#f59e0b" stroke-dasharray="4 3" stroke-width="1" />
+          <text x="${padL - 3}" y="16" text-anchor="end" font-size="8" fill="#94a3b8">100</text>
+          <text x="${padL - 3}" y="${12 + plotH}" text-anchor="end" font-size="8" fill="#94a3b8">0</text>
+          ${lines}
+        </svg>
+      `;
+    }
+
+    const anomalies = health.anomalies || [];
+    anomEl.innerHTML = anomalies.length
+      ? anomalies.map((a) => `
+          <div class="fault-card ${a.severity === "CRITICAL" ? "severe" : "warning"}">
+            <div class="order-card-head">
+              <strong class="mono">${escapeHtml(a.robot_id)} · ${escapeHtml(a.kind)}</strong>
+              ${healthBadge(a.severity)}
+            </div>
+            <div class="order-detail-box err mono">${escapeHtml(a.evidence)}${a.simulated ? " [simulated]" : ""}</div>
+          </div>`).join("")
+      : `<div class="empty-state">No active health anomalies detected.</div>`;
+
+    const recs = health.recommendations || [];
+    recEl.innerHTML = recs.length
+      ? recs.map((r) => `
+          <div class="fault-card ${r.severity === "CRITICAL" ? "severe" : "warning"}">
+            <div class="order-card-head">
+              <strong class="mono">${escapeHtml(r.robot_id)}: ${escapeHtml(r.issue)}</strong>
+              ${healthBadge(r.severity)}
+            </div>
+            <div class="order-meta mono">
+              <span>Conf: ${Math.round((r.confidence || 0) * 100)}%</span>
+              <span>t=${r.timestamp}s</span>
+              ${r.simulated ? `<span>SIM</span>` : ""}
+            </div>
+            <div class="order-detail-box mono">${escapeHtml(r.evidence)} → ${escapeHtml(r.suggested_action)}</div>
+          </div>`).join("")
+      : `<div class="empty-state">No open maintenance recommendations.</div>`;
+
+    const scheduled = health.scheduled || [];
+    const history = health.history || [];
+    const hRows = [
+      ...scheduled.slice(0, 6).map((j) => `<tr><td>${escapeHtml(j.robot_id)}</td><td>${escapeHtml(j.task_type)}</td><td>${escapeHtml(j.status)}</td><td>${escapeHtml(j.job_id)}</td></tr>`),
+      ...history.slice(0, 8).map((e) => `<tr><td>${escapeHtml(e.robot_id)}</td><td>${escapeHtml(e.kind)}</td><td>${escapeHtml(e.detail || "")}</td><td>${escapeHtml(e.event_id || "")}</td></tr>`),
+    ];
+    histEl.innerHTML = hRows.length
+      ? `<div class="audit-table-wrap"><table class="audit-table mono"><thead><tr><th>Robot</th><th>Event / Job</th><th>Status / Detail</th><th>ID</th></tr></thead><tbody>${hRows.join("")}</tbody></table></div>`
+      : `<div class="empty-state">No scheduled maintenance or history recorded yet.</div>`;
+  }
+
   function renderAuditLog() {
     const notice = $("audit-rbac-notice");
     if (state.auditError) {
@@ -2123,6 +2263,7 @@
         document.querySelectorAll(".tab-pane").forEach((p) => p.classList.toggle("active", p.id === `tab-${tab}`));
         if (tab === "operator") fetchAuditLog();
         if (tab === "analytics") renderAnalyticsPanel();
+        if (tab === "health") renderHealthPanel();
       });
     });
 
@@ -2295,6 +2436,21 @@
         await pollOnce(true);
       });
     }
+
+    document.addEventListener("click", async (ev) => {
+      const mBtn = ev.target.closest("[data-maint-action]");
+      if (!mBtn) return;
+      const action = mBtn.dataset.maintAction;
+      const rid = mBtn.dataset.robot;
+      const res = await apiFetch("/health/maintenance", {
+        method: "POST",
+        body: { robot_id: rid, action, task_type: "predictive_inspection", note: "triggered from Fleet Health tab" },
+      });
+      if (!res.ok) {
+        showBanner("operator-feedback", "err", `${res.status} ${res.data?.error?.code}: ${res.data?.error?.detail}`);
+      }
+      await pollOnce(true);
+    });
 
     const reconcileBtn = $("reconcile-reassignments-btn");
     if (reconcileBtn) {

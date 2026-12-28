@@ -27,6 +27,7 @@ ROBOT_LOW_BATTERY = "LOW_BATTERY"
 ROBOT_UNAVAILABLE = "UNAVAILABLE"
 ROBOT_OFFLINE = "OFFLINE"
 ROBOT_PAUSED = "PAUSED"
+ROBOT_HEALTH_RESTRICTED = "HEALTH_RESTRICTED"
 ROBOT_MISSING_CAPABILITY = "MISSING_CAPABILITY"
 ROBOT_UNVERIFIED_CAPABILITY = "UNVERIFIED_CAPABILITY"
 
@@ -114,6 +115,8 @@ def select_robot(
     offline: Iterable[str] = (),
     occupied_nodes: dict[str, str] | None = None,
     paused: Iterable[str] = (),
+    health_restricted: Iterable[str] = (),
+    score_penalties: dict[str, float] | None = None,
 ) -> Assignment | Rejection:
     """Pick the closest eligible robot, or explain why dispatch must deny.
 
@@ -148,6 +151,7 @@ def select_robot(
 
     offline_robots = set(offline)
     paused_robots = set(paused)
+    health_blocked = set(health_restricted)
     reasons: list[str] = []
     retryable = False
     best: tuple[float, str, Assignment] | None = None
@@ -188,6 +192,10 @@ def select_robot(
         if robot_id in paused_robots:
             # Paused robots hold their place and must not start new orders (#278).
             reasons.append(f"{robot_id}: {ROBOT_PAUSED}")
+            retryable = True
+            continue
+        if robot_id in health_blocked:
+            reasons.append(f"{robot_id}: {ROBOT_HEALTH_RESTRICTED}")
             retryable = True
             continue
         if not robot.available:
@@ -258,7 +266,8 @@ def select_robot(
             route_to_pickup=to_pickup,
             route_to_dropoff=to_dropoff,
         )
-        score = to_pickup.duration
+        penalty = 0.0 if not score_penalties else max(0.0, float(score_penalties.get(robot_id, 0.0)))
+        score = to_pickup.duration + penalty
         if best is None or (score, robot_id) < (best[0], best[1]):
             best = (score, robot_id, assignment)
 

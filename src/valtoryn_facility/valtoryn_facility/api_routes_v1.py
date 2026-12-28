@@ -279,6 +279,21 @@ class V1RoutesMixin(_Host):
     ) -> dict[str, Any]:
         return self.service.resolve_traffic_deadlocks(body)
 
+    def get_fleet_health(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.fleet_health_state()
+
+    def post_robot_health(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.record_robot_health(self._param(match, "robot_id"), body)
+
+    def post_health_maintenance(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.health_maintenance_action(body)
+
     def get_snapshot(
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
     ) -> dict[str, Any]:
