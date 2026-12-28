@@ -120,7 +120,7 @@ class StartupBannerTests(unittest.TestCase):
 
     def test_says_when_auth_tls_and_persistence_are_off(self):
         banner = self.run_banner()
-        self.assertIn("auth     : off (--auth-token or --credentials turn it on)", banner)
+        self.assertIn("auth     : off (--token, --token-file or --credentials-file turn it on)", banner)
         self.assertIn("tls      : off (--cert and --key turn it on)", banner)
         self.assertIn("state    : in-memory only (--state-file persists it)", banner)
 
@@ -130,6 +130,41 @@ class StartupBannerTests(unittest.TestCase):
             banner = self.run_banner("--state-file", str(path))
         self.assertIn(f"state    : persisted to {path}", banner)
         self.assertNotIn("in-memory only", banner)
+
+class SelfCheckTrustAnchorTests(unittest.TestCase):
+    """The check must not leave a server running when it cannot build its trust store."""
+
+    class StubServer:
+        server_address = ("127.0.0.1", 0)
+
+        def __init__(self) -> None:
+            self.started = False
+
+        def serve_forever(self) -> None:  # pragma: no cover - must never run
+            self.started = True
+
+        def shutdown(self) -> None:
+            pass
+
+        def server_close(self) -> None:
+            pass
+
+    def test_an_unusable_certificate_fails_before_the_server_thread_starts(self):
+        server = self.StubServer()
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "absent.pem"
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = serve_fleet_api._self_check(server, cert=missing)
+        self.assertEqual(code, 1)
+        self.assertIn("cannot use", out.getvalue())
+        self.assertFalse(server.started)
+
+    def test_the_check_connects_to_the_configured_name_not_a_resolved_address(self):
+        self.assertEqual(serve_fleet_api._self_check_host("localhost", "127.0.0.1"), "localhost")
+        self.assertEqual(serve_fleet_api._self_check_host("0.0.0.0", "0.0.0.0"), "127.0.0.1")
+        self.assertEqual(serve_fleet_api._self_check_host("::", "::"), "::1")
+        self.assertEqual(serve_fleet_api._self_check_host("", "127.0.0.1"), "127.0.0.1")
 
 
 if __name__ == "__main__":

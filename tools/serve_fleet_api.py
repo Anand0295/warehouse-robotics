@@ -5,9 +5,9 @@ Wraps `valtoryn_facility.api.OrderService` in its stdlib HTTP server, using the
 same reference fleet and facility the coordination simulation uses. This is a
 development/demonstration surface for the order contract (FR-F7): state lives in
 memory unless ``--state-file`` is given, and the default bind is loopback.
-Authentication is off unless ``--auth-token`` or ``--credentials`` is given, and
-TLS is off unless ``--cert`` and ``--key`` are given together. It is not a
-production fleet-control service.
+Authentication is off unless ``--token``, ``--token-file`` or
+``--credentials-file`` is given, and TLS is off unless ``--cert`` and ``--key``
+are given together. It is not a production fleet-control service.
 
 Order progress over HTTP follows the robot-gateway callbacks:
 
@@ -288,7 +288,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     if args.self_check:
-        return _self_check(server, cert=args.cert)
+        return _self_check(server, cert=args.cert, configured_host=args.host)
 
     host, port = server.server_address[:2]
     print(f"facility : {facility.name} (map version {facility.facility_map_version})")
@@ -308,7 +308,7 @@ def main(argv: list[str] | None = None) -> int:
     elif token:
         print("auth     : bearer token required (except /health)")
     else:
-        print("auth     : off (--auth-token or --credentials turn it on)")
+        print("auth     : off (--token, --token-file or --credentials-file turn it on)")
     if args.cert:
         print(f"tls      : {args.cert} / {args.key}")
     else:
@@ -345,26 +345,51 @@ def main(argv: list[str] | None = None) -> int:
 SELF_CHECK_PAGES = ("/", "/wms", "/twin")
 
 
-def _self_check(server: FleetApiServer, cert: Path | None = None) -> int:
+def _self_check_host(configured: str | None, bound: str) -> str:
+    """The name the check connects to, chosen so a certificate can match it.
+
+    A wildcard bind is not a name any certificate can carry, so the loopback of the same
+    address family is used. Any other bind keeps the host the operator configured, which is
+    the name a certificate is issued for; using the resolved address instead would reject a
+    perfectly valid certificate.
+    """
+    wildcard = ("", "0.0.0.0", "::")
+    if (configured or "") in wildcard or bound in wildcard:
+        return "::1" if ":" in (configured or bound) else "127.0.0.1"
+    return configured or bound
+
+
+def _self_check(
+    server: FleetApiServer,
+    cert: Path | None = None,
+    configured_host: str | None = None,
+) -> int:
     """Serve on loopback, request /health and each dashboard page, report real codes.
 
-    With ``cert`` the requests go over TLS and the certificate is verified against that
-    same file: the check proves the server presents the certificate it was given, and it
-    cannot pass by turning verification off.
+    With ``cert`` the requests go over TLS and the certificate is verified with hostname
+    checking on, so the check proves the server presents a certificate a client would accept.
+    The given file is trusted *in addition to* the system roots: a self-signed certificate
+    works, and so does a CA-issued one, without either turning verification off.
     """
+    ok = True
+    context = None
+    if cert:
+        # Built before the server thread starts: an unreadable or unusable certificate must
+        # not leave a thread and a listening socket behind.
+        try:
+            context = ssl.create_default_context()
+            context.load_verify_locations(cafile=str(cert))
+        except (OSError, ssl.SSLError) as exc:
+            print(f"self-check: cannot use {cert} as a trust anchor: {exc}")
+            return 1
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    ok = True
-    # ``cafile`` trusts exactly the certificate the server was started with; hostname
-    # checking stays on, so a certificate that does not cover this address fails here.
-    context = ssl.create_default_context(cafile=str(cert)) if cert else None
     try:
-        host, port = server.server_address[:2]
-        if host in ("", "0.0.0.0", "::"):
-            # A wildcard bind is not a name a certificate can match; loopback is.
-            host = "127.0.0.1"
+        bound_host, port = server.server_address[:2]
+        host = _self_check_host(configured_host, str(bound_host))
+        host_part = f"[{host}]" if ":" in host else host
         scheme = "https" if cert else "http"
-        base = f"{scheme}://{host}:{port}"
+        base = f"{scheme}://{host_part}:{port}"
         try:
             with urllib.request.urlopen(
                 f"{base}{API_PREFIX}/health", timeout=10, context=context
