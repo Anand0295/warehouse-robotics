@@ -21,7 +21,7 @@ from typing import Any
 
 
 class DuplicateSkuError(ValueError):
-    pass
+    """Raised when a SKU that is already in the inventory is registered again."""
 
 
 @dataclass
