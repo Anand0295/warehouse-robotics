@@ -107,6 +107,9 @@ ROUTE_SCOPES = {
     "post_verification": (WMS_SCOPE, OPERATOR_SCOPE),
     "post_cancel_order": (WMS_SCOPE, OPERATOR_SCOPE),
     "post_clear_hold": (OPERATOR_SCOPE,),
+    "post_robot_unavailable": (OPERATOR_SCOPE,),
+    "post_robot_recover": (OPERATOR_SCOPE,),
+    "post_reassignment_reconcile": (OPERATOR_SCOPE,),
     "get_audit": (OPERATOR_SCOPE,),
     "post_sim_control": (OPERATOR_SCOPE,),
     # ---- 3D fleet view (/v2) ----

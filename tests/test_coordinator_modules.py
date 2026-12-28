@@ -19,6 +19,8 @@ from valtoryn_facility import (
     coordinator_execution,
     coordinator_models,
     coordinator_orders,
+    coordinator_reassignment,
+    coordinator_recovery,
     coordinator_traffic,
     fleet_analytics,
 )
@@ -43,30 +45,32 @@ class FacadeTests(unittest.TestCase):
         for name in ("Order", "OrderState", "ChargeTask", "RobotHold", "ProgressReport", "IdempotencyConflict"):
             self.assertIs(getattr(coordinator, name), getattr(coordinator_models, name))
 
-    def test_the_class_is_the_core_with_six_mixins(self):
+    def test_the_class_is_the_core_with_eight_mixins(self):
         names = [c.__name__ for c in FleetCoordinator.__mro__]
         self.assertEqual(
-            names[:8],
-            ["FleetCoordinator", "ExecutionMixin", "OrderFlowMixin", "DeadlockMixin", "TrafficMixin",
-             "ChargingMixin", "AnalyticsMixin", "FleetCoordinatorBase"],
+            names[:10],
+            ["FleetCoordinator", "ReassignmentMixin", "RecoveryMixin", "ExecutionMixin",
+             "OrderFlowMixin", "DeadlockMixin", "TrafficMixin", "ChargingMixin",
+             "AnalyticsMixin", "FleetCoordinatorBase"],
         )
         self.assertEqual(FleetCoordinator.__module__, "valtoryn_facility.coordinator")
 
-    def test_it_has_the_65_methods_it_had_before_the_split(self):
+    def test_it_has_the_expected_methods_after_reassignment_integration(self):
         methods = [n for n, f in inspect.getmembers(FleetCoordinator, callable) if not n.startswith("__")]
-        self.assertEqual(len(methods), 65)
+        self.assertEqual(len(methods), 85)
 
     def test_each_method_is_defined_in_exactly_one_module(self):
         seen: dict[str, str] = {}
         for module in (coordinator_core, coordinator_orders, coordinator_execution, coordinator_charging,
-                       coordinator_traffic, coordinator_deadlocks, fleet_analytics):
+                       coordinator_traffic, coordinator_deadlocks, coordinator_reassignment,
+                       coordinator_recovery, fleet_analytics):
             for cls in vars(module).values():
                 if inspect.isclass(cls) and cls.__module__ == module.__name__:
                     for name, member in vars(cls).items():
                         if inspect.isfunction(member):
                             self.assertNotIn(name, seen, f"{name} is defined in {seen.get(name)} and {module.__name__}")
                             seen[name] = module.__name__
-        self.assertEqual(len(seen), 66)  # the 65 above plus __init__
+        self.assertEqual(len(seen), 86)  # the 85 above plus __init__
 
 
 class StateTests(unittest.TestCase):

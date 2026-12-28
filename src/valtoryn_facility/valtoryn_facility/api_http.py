@@ -186,6 +186,18 @@ class FleetApiHandler(V1RoutesMixin, V2RoutesMixin, FleetApiHandlerBase):
             rf"{_PREFIX}/robots/(?P<robot_id>[^/]+)/resume$",
             "post_resume_robot",
         ),
+        (
+            "POST",
+            rf"{_PREFIX}/robots/(?P<robot_id>[^/]+)/unavailable$",
+            "post_robot_unavailable",
+        ),
+        (
+            "POST",
+            rf"{_PREFIX}/robots/(?P<robot_id>[^/]+)/recover$",
+            "post_robot_recover",
+        ),
+        ("GET", rf"{_PREFIX}/reassignment$", "get_reassignment"),
+        ("POST", rf"{_PREFIX}/reassignment/reconcile$", "post_reassignment_reconcile"),
         ("GET", rf"{_PREFIX}/snapshot$", "get_snapshot"),
     )
 

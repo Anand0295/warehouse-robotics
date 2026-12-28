@@ -997,7 +997,10 @@
         const batCol = batteryColor(r.battery || 0);
 
         let statusBadge = `<span class="badge badge-emerald">Available</span>`;
-        if (r.hold) statusBadge = `<span class="badge badge-rose">Held Fault</span>`;
+        if (r.lifecycle_state === "UNAVAILABLE") statusBadge = `<span class="badge badge-rose">UNAVAILABLE</span>`;
+        else if (r.lifecycle_state === "RECOVERING") statusBadge = `<span class="badge badge-violet">RECOVERING</span>`;
+        else if (r.lifecycle_state === "DEGRADED") statusBadge = `<span class="badge badge-amber">DEGRADED</span>`;
+        else if (r.hold) statusBadge = `<span class="badge badge-rose">Held Fault</span>`;
         else if (r.paused) statusBadge = `<span class="badge badge-amber">Paused</span>`;
         else if (r.offline) statusBadge = `<span class="badge badge-amber">Offline</span>`;
         else if (r.charge_docked) statusBadge = `<span class="badge badge-amber">Charging Docked</span>`;
@@ -1057,6 +1060,9 @@
               <button type="button" class="btn btn-xs ${r.offline ? "btn-success" : "btn-warn"}" data-gw="connectivity" data-robot="${escapeHtml(r.robot_id)}" data-online="${r.offline ? "true" : "false"}">${r.offline ? "Reconnect Online" : "Simulate Comms Loss"}</button>
               <button type="button" class="btn btn-xs btn-ghost" data-gw="telemetry" data-robot="${escapeHtml(r.robot_id)}" data-battery="0.18">Test Low Bat (18%)</button>
               <button type="button" class="btn btn-xs btn-ghost" data-gw="telemetry" data-robot="${escapeHtml(r.robot_id)}" data-battery="0.92">Test Charged (92%)</button>
+              ${r.lifecycle_state === "UNAVAILABLE" || r.lifecycle_state === "RECOVERING"
+                ? `<button type="button" class="btn btn-xs btn-success" data-gw="recover" data-robot="${escapeHtml(r.robot_id)}" data-node="${escapeHtml(r.at_node)}">Recover Robot</button>`
+                : `<button type="button" class="btn btn-xs btn-danger" data-gw="fail" data-robot="${escapeHtml(r.robot_id)}">Simulate Failure</button>`}
             </div>
           `
           : "";
@@ -1081,6 +1087,7 @@
               </div>
             </div>
             ${routeHtml}
+            ${r.failure ? `<div class="order-detail-box err mono">LIFECYCLE ${escapeHtml(r.lifecycle_state || r.failure.recovery_status)}: ${escapeHtml(r.failure.reason_code)}${r.failure.interrupted_task_id ? ` · task ${escapeHtml(r.failure.interrupted_task_id)}` : ""}</div>` : ""}
             ${r.hold ? `<div class="order-detail-box err mono">HOLD: ${escapeHtml(r.hold.reason)} · nodes [${escapeHtml((r.hold.held_nodes || []).join(", "))}]</div>` : ""}
             <div class="cap-list">${capsHtml}</div>
             ${instantActionsHtml}
@@ -1530,12 +1537,104 @@
       ? faultHtml.join("")
       : `<div class="empty-state">No active robot holds, pending verifications, offline robots, or failed orders.</div>`;
 
+    renderReassignmentPanel(live.reassignment);
+
     // Coordinator Events
     const q = ($("events-search-input").value || "").trim().toLowerCase();
     const events = [...(live.events || [])].reverse().filter((e) => !q || e.toLowerCase().includes(q));
     $("events-log").innerHTML = events.length
       ? events.slice(0, 120).map((e) => `<div class="event-line">${escapeHtml(e)}</div>`).join("")
       : `<div class="empty-state">No coordinator events recorded yet.</div>`;
+  }
+
+  function renderReassignmentPanel(rea) {
+    const panel = $("reassignment-panel");
+    if (!panel) return;
+    if (!rea) {
+      panel.innerHTML = `<div class="empty-state">Reassignment telemetry unavailable.</div>`;
+      return;
+    }
+    const parts = [];
+    const sum = rea.summary || {};
+    const failures = Object.entries(rea.failures || {});
+    const active = rea.active_reassignments || [];
+    const history = rea.history || [];
+
+    parts.push(`
+      <div class="fault-card">
+        <div class="order-meta mono">
+          <span>Unavailable: <strong>${sum.unavailable_robots ?? 0}</strong></span>
+          <span>Recovering: <strong>${sum.recovering_robots ?? 0}</strong></span>
+          <span>Waiting: <strong>${sum.waiting ?? 0}</strong></span>
+          <span>Reassigned: <strong>${sum.succeeded ?? 0}/${sum.total_reassignments ?? 0}</strong></span>
+        </div>
+      </div>
+    `);
+
+    for (const [rid, f] of failures) {
+      const node = (state.live?.robots || []).find((r) => r.robot_id === rid)?.at_node || "";
+      parts.push(`
+        <div class="fault-card severe">
+          <div class="order-card-head">
+            <strong class="mono">FAILURE: ${escapeHtml(rid)}</strong>
+            <span class="badge ${f.recovery_status === "RECOVERING" ? "badge-violet" : "badge-rose"}">${escapeHtml(f.recovery_status)}</span>
+          </div>
+          <div class="order-meta mono">
+            <span>Reason: ${escapeHtml(f.reason_code)}</span>
+            <span>Task: ${escapeHtml(f.interrupted_task_id || "—")}</span>
+            <span>t=${f.detected_at}s</span>
+          </div>
+          <div class="order-actions">
+            <button type="button" class="btn btn-xs btn-success" data-gw="recover" data-robot="${escapeHtml(rid)}" data-node="${escapeHtml(node)}">Validate &amp; Recover</button>
+          </div>
+        </div>
+      `);
+    }
+
+    for (const rec of active) {
+      parts.push(`
+        <div class="fault-card warning">
+          <div class="order-card-head">
+            <strong class="mono">TASK ${escapeHtml(rec.task_id)}</strong>
+            <span class="badge badge-amber">${escapeHtml(rec.status)}</span>
+          </div>
+          <div class="order-meta mono">
+            <span>From: ${escapeHtml(rec.from_robot)}</span>
+            <span>To: ${escapeHtml(rec.to_robot || "pending")}</span>
+            <span>Reason: ${escapeHtml(rec.reason_code)}</span>
+            <span>P${rec.priority ?? 0}</span>
+          </div>
+        </div>
+      `);
+    }
+
+    if (history.length > 0) {
+      const rows = history
+        .slice(0, 10)
+        .map(
+          (h) => `
+          <tr>
+            <td>${escapeHtml(h.task_id)}</td>
+            <td>${escapeHtml(h.from_robot)} → ${escapeHtml(h.to_robot || "—")}</td>
+            <td>${escapeHtml(h.reason_code)}</td>
+            <td>${escapeHtml(h.status)}</td>
+          </tr>`
+        )
+        .join("");
+      parts.push(`
+        <div class="audit-table-wrap">
+          <table class="audit-table mono">
+            <thead>
+              <tr><th>Task</th><th>Transfer</th><th>Reason</th><th>Status</th></tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      `);
+    } else if (!failures.length && !active.length) {
+      parts.push(`<div class="empty-state">No failure reassignments recorded yet.</div>`);
+    }
+    panel.innerHTML = parts.join("");
   }
 
   function renderAuditLog() {
@@ -2048,6 +2147,21 @@
             method: "POST",
             body: { battery: parseFloat(gwBtn.dataset.battery) },
           });
+        } else if (action === "fail") {
+          res = await apiFetch(`/robots/${encodeURIComponent(rid)}/unavailable`, {
+            method: "POST",
+            body: { reason_code: "NAV_FAILURE", detail: "injected from control room" },
+          });
+        } else if (action === "recover") {
+          res = await apiFetch(`/robots/${encodeURIComponent(rid)}/recover`, {
+            method: "POST",
+            body: {
+              health_ok: true,
+              comms_ok: true,
+              position_confirmed: Boolean(gwBtn.dataset.node),
+              node: gwBtn.dataset.node || undefined,
+            },
+          });
         }
         if (res && !res.ok) {
           const target = state.activeTab === "operator" ? "operator-feedback" : "wms-feedback";
@@ -2056,6 +2170,23 @@
         await pollOnce(true);
       }
     });
+
+    const reconcileBtn = $("reconcile-reassignments-btn");
+    if (reconcileBtn) {
+      reconcileBtn.addEventListener("click", async () => {
+        const res = await apiFetch("/reassignment/reconcile", { method: "POST", body: {} });
+        if (!res.ok) {
+          showBanner("operator-feedback", "err", `${res.status} ${res.data?.error?.code}: ${res.data?.error?.detail}`);
+        } else {
+          showBanner(
+            "operator-feedback",
+            "ok",
+            `Reconciled: ${res.data.detections?.length ?? 0} detection(s), ${res.data.reassigned?.length ?? 0} reassignment(s).`
+          );
+        }
+        await pollOnce(true);
+      });
+    }
 
     // Clear Hold form submit
     document.addEventListener("submit", async (ev) => {
