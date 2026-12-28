@@ -151,6 +151,7 @@ def rank_replacement_candidates(
     blocked_edges: Iterable[str] = (),
     occupied_nodes: dict[str, str] | None = None,
     allow_degraded: bool = False,
+    health_penalties: dict[str, float] | None = None,
 ) -> CandidateSelectionResult:
     """Score and rank eligible replacement robots for ``order``.
 
@@ -283,11 +284,13 @@ def rank_replacement_candidates(
         elif workload > 0:
             avail_cost = 0.25
 
+        health_cost = 0.0 if not health_penalties else max(0.0, float(health_penalties.get(robot_id, 0.0)))
         score = (
             cfg.distance * dist_cost
             + cfg.battery * batt_cost
             + cfg.workload * load_cost
             + cfg.availability * avail_cost
+            + health_cost
             - prio_discount
         )
         ranked.append(

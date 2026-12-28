@@ -520,10 +520,13 @@ class ReassignmentMixin(_Host):
                 weights=self.reassignment_weights, min_battery=self.min_battery,
                 battery_range_m=self.battery_range_m, exclude_robot_ids={old_rid},
                 lifecycle_states=self.lifecycle_states, offline=self.offline,
-                paused=self.paused, unavailable=unavail_extra,
+                paused=self.paused,
+                unavailable=unavail_extra | self._health_restricted_robots(order_priority=order.request.priority),
                 workload_by_robot=dict(workloads),
                 blocked_nodes=self._all_blocked_nodes(),
                 blocked_edges=self._all_blocked_edges(), occupied_nodes=occupied,
+                allow_degraded=self.health_engine.policy.allow_degraded_dispatch,
+                health_penalties=self._health_score_penalties(),
             )
             best = selection.best
             if best is None:

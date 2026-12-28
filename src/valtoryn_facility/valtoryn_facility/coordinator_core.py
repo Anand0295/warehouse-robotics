@@ -21,6 +21,8 @@ from .coordinator_models import (
     ProgressReport,
     Order,
 )
+from .health_engine import FleetHealthEngine, HealthPolicyConfig
+from .health_scoring import HealthStatus
 from .occupancy import StallDetector
 from .reassignment_scoring import ReassignmentWeights
 from .robot_lifecycle import (
@@ -50,6 +52,7 @@ class FleetCoordinatorBase:
         stall_timeout: float = 120.0,
         reassignment_weights: ReassignmentWeights | None = None,
         traffic_policy: TrafficPolicyConfig | None = None,
+        health_policy: HealthPolicyConfig | None = None,
     ) -> None:
         if progress_stale_after < 0:
             raise ValueError("progress_stale_after must be >= 0")
@@ -86,6 +89,7 @@ class FleetCoordinatorBase:
         self._reassignment_wall_us: list[float] = []
         self._cleanup_latencies_us: list[float] = []
         self.traffic_manager = TrafficManager(facility, policy=traffic_policy)
+        self.health_engine = FleetHealthEngine(policy=health_policy)
         self.orders: list[Order] = []
         self.node_owner: dict[str, str] = {}
         self.edge_owner: dict[str, str] = {}
@@ -314,6 +318,7 @@ class FleetCoordinatorBase:
             },
             "events": list(self.events),
             "reassignment": self.reassignment_snapshot(),
+            "health": self.health_snapshot(),
         }
 
     # The event log is a diagnostic ring buffer: it is persisted and returned
@@ -346,3 +351,8 @@ class FleetCoordinatorBase:
         def _emit_reassignment_event(self, event_type: str, t: float, robot_id: str, **kwargs: Any) -> Any: ...
         def _cleanup_robot_reservations(self, robot_id: str, t: float, reason_code: str, mode: str, order_id: str) -> tuple[tuple[str, ...], tuple[str, ...], bool]: ...
         def traffic_snapshot(self, now: float | None = None) -> dict[str, Any]: ...
+        def health_snapshot(self, now: float | None = None) -> dict[str, Any]: ...
+        def _health_restricted_robots(self, *, order_priority: int | None = None) -> set[str]: ...
+        def _health_score_penalties(self) -> dict[str, float]: ...
+        def _health_dispatch_penalties(self) -> dict[str, float]: ...
+        def robot_health_status(self, robot_id: str) -> HealthStatus: ...

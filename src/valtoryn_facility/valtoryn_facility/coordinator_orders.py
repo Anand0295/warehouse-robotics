@@ -199,6 +199,10 @@ class OrderFlowMixin(_Host):
                 offline=self.offline,
                 occupied_nodes=occupied,
                 paused=self.paused,
+                health_restricted=self._health_restricted_robots(
+                    order_priority=order.request.priority
+                ),
+                score_penalties=self._health_dispatch_penalties(),
             )
             if isinstance(assignment, Rejection):
                 if assignment.retryable:
