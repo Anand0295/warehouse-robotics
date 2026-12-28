@@ -61,6 +61,8 @@ HTTP API and server
 - Adding or replenishing an item without a valid `sku` returns 400. An unknown SKU still returns 404 when replenishing. (DankOMaster, [#289](https://github.com/valtoryn/warehouse-robotics/pull/289); osamaPY, [#288](https://github.com/valtoryn/warehouse-robotics/pull/288))
 - Two API servers that share one `--rate-limit-path` no longer write the same temporary file, a slow disk no longer blocks other requests, and an existing file keeps its permissions. (h55n, [#435](https://github.com/valtoryn/warehouse-robotics/pull/435))
 - Adding an obstacle with an edge or node id that is unknown, `null` or not text returns 400 and names the field. Before, some of these returned 500, and unknown ids were ignored. (Djekia, [#433](https://github.com/valtoryn/warehouse-robotics/pull/433))
+- `serve_fleet_api.py --self-check` works with `--cert` and `--key` and verifies the certificate. The start message shows whether authentication, TLS and saved state are on. (h55n, [#452](https://github.com/valtoryn/warehouse-robotics/pull/452))
+- The API server lets more connections wait when many arrive at once. On macOS, some of them were reset before. (xxyy2024, [#360](https://github.com/valtoryn/warehouse-robotics/pull/360))
 - An empty, missing or unreadable token file stops the server with one clear line. (osamaPY, [#355](https://github.com/valtoryn/warehouse-robotics/pull/355))
 
 ROS 2 and simulation
