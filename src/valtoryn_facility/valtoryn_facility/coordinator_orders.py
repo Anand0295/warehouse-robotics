@@ -181,29 +181,52 @@ class OrderFlowMixin(_Host):
                 if order.order_id in self._unpinned_orders and order.request.robot_id
                 else order.request
             )
-            assignment = select_robot(
-                req,
-                self.robots,
-                self.facility,
-                self.min_battery,
-                blocked_nodes=self._all_blocked_nodes(),
-                blocked_edges=self._all_blocked_edges(),
-                low_battery_retryable=self._has_chargers(),
-                recovering=(
-                    set(self.charge_tasks)
-                    | set(self.holds)
-                    | set(self.paused)
-                    | set(self.yield_tasks)
-                    | self._non_dispatchable_lifecycle_robots()
-                ),
-                offline=self.offline,
-                occupied_nodes=occupied,
-                paused=self.paused,
-                health_restricted=self._health_restricted_robots(
-                    order_priority=order.request.priority
-                ),
-                score_penalties=self._health_dispatch_penalties(),
+            health_blocked = self._health_restricted_robots(
+                order_priority=order.request.priority
             )
+            energy_blocked: set[str] = set()
+            while True:
+                assignment = select_robot(
+                    req,
+                    self.robots,
+                    self.facility,
+                    self.min_battery,
+                    blocked_nodes=self._all_blocked_nodes(),
+                    blocked_edges=self._all_blocked_edges(),
+                    low_battery_retryable=self._has_chargers(),
+                    recovering=(
+                        set(self.charge_tasks)
+                        | set(self.holds)
+                        | set(self.paused)
+                        | set(self.yield_tasks)
+                        | self._non_dispatchable_lifecycle_robots()
+                    ),
+                    offline=self.offline,
+                    occupied_nodes=occupied,
+                    paused=self.paused,
+                    health_restricted=health_blocked,
+                    energy_restricted=energy_blocked,
+                    score_penalties=self._health_dispatch_penalties(),
+                )
+                if (
+                    isinstance(assignment, Rejection)
+                    or not self.battery_config.enforce_energy_checks
+                ):
+                    break
+                est = self.estimate_task_energy(
+                    assignment.robot_id,
+                    route_to_pickup=assignment.route_to_pickup,
+                    route_to_dropoff=assignment.route_to_dropoff,
+                )
+                if est.sufficient:
+                    self._energy_blocked_robots.discard(assignment.robot_id)
+                    break
+                energy_blocked.add(assignment.robot_id)
+            if isinstance(assignment, Rejection) and energy_blocked:
+                self._energy_blocked_robots.update(energy_blocked)
+                order.queue_detail = assignment.detail
+                order.history.append(f"t={t:.2f} queued: insufficient energy on {sorted(energy_blocked)}")
+                continue
             if isinstance(assignment, Rejection):
                 if assignment.retryable:
                     # Transient denial (busy robot, low battery, lanes reserved

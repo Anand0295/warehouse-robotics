@@ -21,6 +21,8 @@ from .coordinator_models import (
     ProgressReport,
     Order,
 )
+from .battery_energy import BatteryConfig, BatteryMonitor, EnergyEstimate
+from .charging_scheduler import ChargingScheduler, ChargingSchedulerConfig
 from .health_engine import FleetHealthEngine, HealthPolicyConfig
 from .health_scoring import HealthStatus
 from .occupancy import StallDetector
@@ -53,6 +55,8 @@ class FleetCoordinatorBase:
         reassignment_weights: ReassignmentWeights | None = None,
         traffic_policy: TrafficPolicyConfig | None = None,
         health_policy: HealthPolicyConfig | None = None,
+        battery_config: BatteryConfig | None = None,
+        charging_config: ChargingSchedulerConfig | None = None,
     ) -> None:
         if progress_stale_after < 0:
             raise ValueError("progress_stale_after must be >= 0")
@@ -90,6 +94,32 @@ class FleetCoordinatorBase:
         self._cleanup_latencies_us: list[float] = []
         self.traffic_manager = TrafficManager(facility, policy=traffic_policy)
         self.health_engine = FleetHealthEngine(policy=health_policy)
+        if battery_config is None:
+            safe_low = max(0.0, min(1.0, float(charge_threshold)))
+            safe_resume = max(safe_low, min(1.0, float(charge_resume)))
+            safe_crit = min(0.15, safe_low)
+            safe_full = max(safe_resume, 0.98)
+            battery_config = BatteryConfig(
+                low_threshold=safe_low,
+                critical_threshold=safe_crit,
+                charge_resume=safe_resume,
+                full_threshold=safe_full,
+                battery_range_m=max(1.0, float(battery_range_m)),
+            )
+        else:
+            # An explicit battery configuration is the single source of these values, so that
+            # estimates and the simulated drain cannot use different ones.
+            self.battery_range_m = battery_config.battery_range_m
+            self.charge_threshold = battery_config.low_threshold
+            self.charge_resume = battery_config.charge_resume
+        self.battery_config = battery_config
+        self.battery_monitor = BatteryMonitor(config=self.battery_config)
+        self.charging_scheduler = ChargingScheduler(
+            facility,
+            config=charging_config,
+            default_charge_rate=max(1e-6, float(charge_rate)),
+        )
+        self._energy_blocked_robots: set[str] = set()
         self.orders: list[Order] = []
         self.node_owner: dict[str, str] = {}
         self.edge_owner: dict[str, str] = {}
@@ -319,6 +349,7 @@ class FleetCoordinatorBase:
             "events": list(self.events),
             "reassignment": self.reassignment_snapshot(),
             "health": self.health_snapshot(),
+            "charging": self.charging_snapshot(),
         }
 
     # The event log is a diagnostic ring buffer: it is persisted and returned
@@ -389,3 +420,24 @@ class FleetCoordinatorBase:
             force_position: bool = False,
             reason_code: str = "HEALTH_RESTORED",
         ) -> dict[str, Any]: ...
+        def charging_snapshot(self, now: float | None = None) -> dict[str, Any]: ...
+        def evaluate_charging_and_energy(self, t: float = 0.0) -> dict[str, Any]: ...
+        def _dock(self, robot_id: str, node_id: str, t: float) -> None: ...
+        def estimate_task_energy(
+            self,
+            robot_id: str,
+            *,
+            route_to_pickup: Any = None,
+            route_to_dropoff: Any = None,
+            remaining_route: Any = None,
+            carrying: bool = False,
+        ) -> EnergyEstimate: ...
+        def _sync_battery_record(
+            self,
+            robot_id: str,
+            t: float,
+            *,
+            charging: bool = False,
+            discharging: bool = False,
+            charge_rate: float = 0.0,
+        ) -> Any: ...
