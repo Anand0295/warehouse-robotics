@@ -12,6 +12,12 @@ Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRES
 - Phase numbers of old plans were removed from code, configuration and tests, and a test keeps them out ([#415](https://github.com/valtoryn/warehouse-robotics/issues/415)). The field `phase5_closure` of the site pilot file keeps its name, so existing files stay valid.
 - Paused robots no longer get new orders ([#278](https://github.com/valtoryn/warehouse-robotics/issues/278)). This came with [#393](https://github.com/valtoryn/warehouse-robotics/pull/393) and was checked again today.
 
+## 2026-12-28: contributor guide and new issues
+
+- [CONTRIBUTING.md](../CONTRIBUTING.md) now says how fast pull requests are reviewed and how to choose an issue. The setup starts with a virtual environment. The steps were followed from a fresh clone: 19 seconds for the installation, and every check passed in 6 minutes and 39 seconds (Linux, 4 cores, Python 3.13).
+- There is a form for setup problems and a template for tasks. In the pull request template, the confirmation of the author is its own checkbox, because several pull requests waited only for it.
+- Thirteen issues were opened, [#471](https://github.com/valtoryn/warehouse-robotics/issues/471) to [#483](https://github.com/valtoryn/warehouse-robotics/issues/483). Each defect in them was reproduced on `main` first.
+
 ## 2026-12-28: fleet coordination and contributor changes
 
 - panditbhavik15 added task reassignment ([#460](https://github.com/valtoryn/warehouse-robotics/pull/460)), deadlock recovery ([#461](https://github.com/valtoryn/warehouse-robotics/pull/461)), robot health ([#462](https://github.com/valtoryn/warehouse-robotics/pull/462)) and charging stations with a queue ([#463](https://github.com/valtoryn/warehouse-robotics/pull/463)). The measurements are in the linked documents of the [changelog](../CHANGELOG.md); all of them come from software simulation.

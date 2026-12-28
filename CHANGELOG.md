@@ -102,6 +102,8 @@ Tools
 
 ### Known gaps
 
+- A robot that waits at an obstacle and is then paused or sent to maintenance drives on in the simulator when the obstacle is removed ([#472](https://github.com/valtoryn/warehouse-robotics/issues/472)).
+- With a database file, new stock movements overwrite old ones when more than 200 were stored before a restart ([#471](https://github.com/valtoryn/warehouse-robotics/issues/471)).
 - The gateway does not follow the route of a VDA 5050 order. It plans its own way from the first to the last node, and reports an order that returns to its start as completed without driving ([#363](https://github.com/valtoryn/warehouse-robotics/issues/363)).
 - Nothing tells the drive to stop when the drive daemon dies ([#334](https://github.com/valtoryn/warehouse-robotics/issues/334)).
 - The gateway accepts VDA 5050 orders of two or more nodes with actions, but does not perform the actions ([#323](https://github.com/valtoryn/warehouse-robotics/issues/323)).
