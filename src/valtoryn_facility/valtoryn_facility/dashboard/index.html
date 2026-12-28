@@ -212,6 +212,9 @@
             <button type="button" class="tab-btn" data-tab="health" role="tab" aria-selected="false">
               Fleet Health
             </button>
+            <button type="button" class="tab-btn" data-tab="charging" role="tab" aria-selected="false">
+              Battery &amp; Charging
+            </button>
             <button type="button" class="tab-btn" data-tab="operator" role="tab" aria-selected="false">
               Operator Override
               <span class="tab-badge" id="operator-fault-badge" hidden>0</span>
@@ -419,7 +422,37 @@
             </div>
           </div>
 
-          <!-- TAB 4: Operator Override & Audit -->
+          <!-- TAB 4: Intelligent Battery & Charging Scheduling -->
+          <div class="tab-pane" id="tab-charging" role="tabpanel">
+            <div class="kpi-grid" id="charging-kpi-grid"></div>
+            <div class="hint-text" id="charging-disclaimer">Deterministic simulated battery/energy model; not certified BMS predictions.</div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Battery Alerts</h3>
+                <button type="button" class="btn btn-xs btn-secondary" id="charging-schedule-btn">Run Scheduler</button>
+              </div>
+              <div id="charging-alerts" class="fault-list"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Robot Battery Levels &amp; Charge ETA</h3>
+                <span class="hint-text">SoC, state, energy totals</span>
+              </div>
+              <div id="charging-robots" class="fault-list"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Charging Stations &amp; Queues</h3>
+                <span class="hint-text">Scope: operator / admin</span>
+              </div>
+              <div id="charging-stations" class="fault-list"></div>
+            </div>
+          </div>
+
+          <!-- TAB 5: Operator Override & Audit -->
           <div class="tab-pane" id="tab-operator" role="tabpanel">
             <div class="operator-summary" id="operator-summary"></div>
             <div class="feedback-banner" id="operator-feedback" hidden></div>

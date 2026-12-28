@@ -333,6 +333,8 @@ def coordinator_to_dict(coordinator: FleetCoordinator) -> dict[str, Any]:
         ],
         "traffic": coordinator.traffic_manager.to_dict(),
         "health": coordinator.health_engine.to_dict(),
+        "battery": coordinator.battery_monitor.to_dict(),
+        "charging_scheduler": coordinator.charging_scheduler.to_dict(),
     }
 
 
@@ -470,6 +472,8 @@ def coordinator_from_dict(
     ]
     coordinator.traffic_manager.load_dict(data.get("traffic"))
     coordinator.health_engine.load_dict(data.get("health"))
+    coordinator.battery_monitor.load_dict(data.get("battery"))
+    coordinator.charging_scheduler.load_dict(data.get("charging_scheduler"))
     return coordinator
 
 

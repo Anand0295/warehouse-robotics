@@ -56,9 +56,9 @@ class FacadeTests(unittest.TestCase):
         )
         self.assertEqual(FleetCoordinator.__module__, "valtoryn_facility.coordinator")
 
-    def test_it_has_the_expected_methods_after_health_integration(self):
+    def test_it_has_the_expected_methods_after_charging_integration(self):
         methods = [n for n, f in inspect.getmembers(FleetCoordinator, callable) if not n.startswith("__")]
-        self.assertEqual(len(methods), 100)
+        self.assertEqual(len(methods), 108)
 
     def test_each_method_is_defined_in_exactly_one_module(self):
         seen: dict[str, str] = {}
@@ -71,7 +71,7 @@ class FacadeTests(unittest.TestCase):
                         if inspect.isfunction(member):
                             self.assertNotIn(name, seen, f"{name} is defined in {seen.get(name)} and {module.__name__}")
                             seen[name] = module.__name__
-        self.assertEqual(len(seen), 101)  # the 100 above plus __init__
+        self.assertEqual(len(seen), 109)  # the 108 above plus __init__
 
 
 class StateTests(unittest.TestCase):

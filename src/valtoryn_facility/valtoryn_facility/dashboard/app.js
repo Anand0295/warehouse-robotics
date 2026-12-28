@@ -926,6 +926,7 @@
     renderOrders();
     renderAnalyticsPanel();
     renderHealthPanel();
+    renderChargingPanel();
     renderOperatorPanel();
   }
 
@@ -1889,6 +1890,95 @@
       : `<div class="empty-state">No scheduled maintenance or history recorded yet.</div>`;
   }
 
+  function chargeBadge(st) {
+    switch (st) {
+      case "CRITICAL_BATTERY": return `<span class="badge badge-rose">CRITICAL</span>`;
+      case "LOW_BATTERY": return `<span class="badge badge-amber">LOW</span>`;
+      case "CHARGING": return `<span class="badge badge-cyan">CHARGING</span>`;
+      case "FULLY_CHARGED": return `<span class="badge badge-emerald">FULL</span>`;
+      case "DISCHARGING": return `<span class="badge badge-muted">DISCHARGING</span>`;
+      case "UNKNOWN": return `<span class="badge badge-amber">UNKNOWN</span>`;
+      default: return `<span class="badge badge-emerald">IDLE</span>`;
+    }
+  }
+
+  function renderChargingPanel() {
+    const kpiEl = $("charging-kpi-grid");
+    const alertsEl = $("charging-alerts");
+    const robotsEl = $("charging-robots");
+    const stationsEl = $("charging-stations");
+    if (!kpiEl || !alertsEl || !robotsEl || !stationsEl) return;
+    const ch = state.live?.charging;
+    if (!ch) {
+      kpiEl.innerHTML = "";
+      stationsEl.innerHTML = `<div class="empty-state">Charging telemetry unavailable.</div>`;
+      return;
+    }
+    const disc = $("charging-disclaimer");
+    if (disc && ch.disclaimer) disc.textContent = ch.disclaimer;
+    const sum = ch.summary || {};
+    kpiEl.innerHTML = `
+      <div class="kpi-tile"><span class="kpi-tile-label">Stations Free</span><span class="kpi-tile-val mono">${sum.available_stations ?? 0}/${sum.total_stations ?? 0}</span></div>
+      <div class="kpi-tile"><span class="kpi-tile-label">Occupied</span><span class="kpi-tile-val mono">${sum.occupied_stations ?? 0}</span></div>
+      <div class="kpi-tile"><span class="kpi-tile-label">Reserved</span><span class="kpi-tile-val mono">${sum.reserved_stations ?? 0}</span></div>
+      <div class="kpi-tile"><span class="kpi-tile-label">Queued</span><span class="kpi-tile-val mono">${sum.queued_robots ?? 0}</span></div>
+      <div class="kpi-tile"><span class="kpi-tile-label">Low / Crit</span><span class="kpi-tile-val mono">${(sum.low_battery_count ?? 0)}/${(sum.critical_battery_count ?? 0)}</span></div>
+      <div class="kpi-tile"><span class="kpi-tile-label">Faulted</span><span class="kpi-tile-val mono">${sum.faulted_stations ?? 0}</span></div>
+    `;
+    const alerts = ch.alerts || [];
+    alertsEl.innerHTML = alerts.length
+      ? alerts.map((a) => `
+          <div class="fault-card ${a.severity === "CRITICAL" ? "severe" : "warning"}">
+            <div class="order-card-head">
+              <strong class="mono">${escapeHtml(a.robot_id)} · ${a.battery_pct ?? "—"}%</strong>
+              ${chargeBadge(a.charge_state)}
+            </div>
+          </div>`).join("")
+      : `<div class="empty-state">No low-battery or critical-battery alerts.</div>`;
+
+    const robots = ch.robots || [];
+    robotsEl.innerHTML = robots.length
+      ? robots.map((r) => `
+          <div class="fault-card ${r.charge_state === "CRITICAL_BATTERY" ? "severe" : r.charge_state === "LOW_BATTERY" ? "warning" : ""}">
+            <div class="order-card-head">
+              <strong class="mono">${escapeHtml(r.robot_id)} · ${r.battery_pct ?? "—"}%</strong>
+              ${chargeBadge(r.charge_state)}
+            </div>
+            <div class="order-meta mono">
+              <span>Node: ${escapeHtml(r.at_node || "—")}</span>
+              <span>ETA full: ${r.eta_full_s !== null && r.eta_full_s !== undefined ? `${r.eta_full_s}s` : "—"}</span>
+              ${r.soh_pct !== null && r.soh_pct !== undefined ? `<span>SoH: ${r.soh_pct}%</span>` : ""}
+              ${r.stale ? `<span class="badge badge-amber">STALE</span>` : ""}
+            </div>
+          </div>`).join("")
+      : `<div class="empty-state">No robots tracked.</div>`;
+
+    const stations = ch.stations || [];
+    stationsEl.innerHTML = stations.length
+      ? stations.map((s) => {
+          const badgeCls = s.status === "FAULTED" || s.status === "OFFLINE"
+            ? "badge-rose" : s.status === "OCCUPIED" ? "badge-cyan" : s.status === "RESERVED" ? "badge-amber" : "badge-emerald";
+          const qTxt = (s.queue || []).map((q) => `${q.robot_id}${q.critical ? "!" : ""}`).join(", ");
+          const btn = s.status === "FAULTED" || s.status === "OFFLINE"
+            ? `<button type="button" class="btn btn-xs btn-success" data-station-action="recover" data-station="${escapeHtml(s.station_id)}">Recover</button>`
+            : `<button type="button" class="btn btn-xs btn-danger" data-station-action="fail" data-station="${escapeHtml(s.station_id)}">Simulate Fault</button>`;
+          return `
+            <div class="fault-card ${s.status === "FAULTED" ? "severe" : ""}">
+              <div class="order-card-head">
+                <strong class="mono">${escapeHtml(s.station_id)} (${escapeHtml(s.node_id)})</strong>
+                <span class="badge ${badgeCls}">${escapeHtml(s.status)}</span>
+              </div>
+              <div class="order-meta mono">
+                <span>Occupant: ${escapeHtml(s.occupied_by || s.reserved_by || "—")}</span>
+                <span>Queue (${s.queue_length ?? 0}): ${escapeHtml(qTxt || "empty")}</span>
+                <span>Sessions: ${s.sessions_completed ?? 0}</span>
+              </div>
+              <div class="order-actions">${btn}</div>
+            </div>`;
+        }).join("")
+      : `<div class="empty-state">No charging stations registered.</div>`;
+  }
+
   function renderAuditLog() {
     const notice = $("audit-rbac-notice");
     if (state.auditError) {
@@ -2264,6 +2354,7 @@
         if (tab === "operator") fetchAuditLog();
         if (tab === "analytics") renderAnalyticsPanel();
         if (tab === "health") renderHealthPanel();
+        if (tab === "charging") renderChargingPanel();
       });
     });
 
@@ -2438,6 +2529,16 @@
     }
 
     document.addEventListener("click", async (ev) => {
+      const sBtn = ev.target.closest("[data-station-action]");
+      if (sBtn) {
+        const res = await apiFetch("/charging/stations", {
+          method: "POST",
+          body: { action: sBtn.dataset.stationAction, station_id: sBtn.dataset.station, reason: "operator control room" },
+        });
+        if (!res.ok) showBanner("operator-feedback", "err", `${res.status} ${res.data?.error?.code}: ${res.data?.error?.detail}`);
+        await pollOnce(true);
+        return;
+      }
       const mBtn = ev.target.closest("[data-maint-action]");
       if (!mBtn) return;
       const action = mBtn.dataset.maintAction;
@@ -2451,6 +2552,15 @@
       }
       await pollOnce(true);
     });
+
+    const chSchedBtn = $("charging-schedule-btn");
+    if (chSchedBtn) {
+      chSchedBtn.addEventListener("click", async () => {
+        const res = await apiFetch("/charging/schedule", { method: "POST", body: {} });
+        if (!res.ok) showBanner("operator-feedback", "err", `${res.status} ${res.data?.error?.code}: ${res.data?.error?.detail}`);
+        await pollOnce(true);
+      });
+    }
 
     const reconcileBtn = $("reconcile-reassignments-btn");
     if (reconcileBtn) {

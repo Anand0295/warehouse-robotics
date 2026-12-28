@@ -207,6 +207,9 @@ class FleetApiHandler(V1RoutesMixin, V2RoutesMixin, FleetApiHandlerBase):
             "post_robot_health",
         ),
         ("POST", rf"{_PREFIX}/health/maintenance$", "post_health_maintenance"),
+        ("GET", rf"{_PREFIX}/charging$", "get_charging"),
+        ("POST", rf"{_PREFIX}/charging/stations$", "post_charging_station"),
+        ("POST", rf"{_PREFIX}/charging/schedule$", "post_charging_schedule"),
         ("GET", rf"{_PREFIX}/snapshot$", "get_snapshot"),
     )
 

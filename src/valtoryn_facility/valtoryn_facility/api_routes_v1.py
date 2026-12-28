@@ -294,6 +294,27 @@ class V1RoutesMixin(_Host):
     ) -> dict[str, Any]:
         return self.service.health_maintenance_action(body)
 
+    def get_charging(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .charging_service import get_charging_state
+
+        return get_charging_state(self.service)
+
+    def post_charging_station(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .charging_service import charging_station_action
+
+        return charging_station_action(self.service, body)
+
+    def post_charging_schedule(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .charging_service import run_charging_schedule
+
+        return run_charging_schedule(self.service, body)
+
     def get_snapshot(
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
     ) -> dict[str, Any]:
