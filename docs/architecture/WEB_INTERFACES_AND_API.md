@@ -214,7 +214,7 @@ All endpoints are served under `/api/v1/v2`:
 | `POST` | `/api/v1/v2/routing/compare` | Benchmark all 3 pathfinding algorithms on any `(start, goal)` pair |
 | `GET/POST/DELETE` | `/api/v1/v2/obstacles` (`/{id}`) | List, inject, or remove runtime dynamic obstacles. 400 if `active` is not `true` or `false`, or `radius` is not a number above 0 |
 | `GET` | `/api/v1/v2/inventory` | Query SKU catalog, search/low-stock filter, alerts, and movements |
-| `POST` | `/api/v1/v2/inventory/items` | Register a new SKU. `sku` is required text, and `location_node` must be a node of the facility. `quantity` must not exceed `max_capacity`, `min_threshold` must be below it, the weight must be above 0, and the barcode must not belong to another item. An existing SKU is overwritten ([#291](https://github.com/valtoryn/warehouse-robotics/issues/291)) |
+| `POST` | `/api/v1/v2/inventory/items` | Register a new SKU. `sku` is required text, and `location_node` must be a node of the facility. `quantity` must not exceed `max_capacity`, `min_threshold` must be below it, the weight must be above 0, and the barcode must not belong to another item. An existing SKU returns 409 (`SKU_ALREADY_EXISTS`) and stays unchanged; use `replenish` to add stock |
 | `POST` | `/api/v1/v2/inventory/replenish` | Replenish SKU stock and record ledger entry. 400 for a missing `sku`, 404 for an unknown one |
 | `POST` | `/api/v1/v2/assistant` | Execute natural-language command via local rule-based parser |
 | `GET/POST` | `/api/v1/v2/scenarios` (`/run`) | List or launch any of the 7 predefined warehouse scenarios |
