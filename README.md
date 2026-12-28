@@ -28,7 +28,7 @@ _2D control room (`/`). Same setup at 4x speed; the "SIMULATION" badge shows tha
 - **Configuration and modularity:** versioned robot configurations, module manifests, JSON schemas, and generators for URDF, launch files and parameters.
 - **ROS 2 platform:** interface packages, a differential-drive `ros2_control` component, lifecycle-supervision logic, behavior-tree task execution and bring-up packages.
 - **Autonomy simulation:** a warehouse world in Gazebo Harmonic, Nav2 navigation, localization and SLAM configuration, obstacle scenarios, and two- and three-robot fleet checks.
-- **Fleet software:** a versioned facility graph, route planning, capability-based dispatch, lane and node reservations, charging, order lifecycle, and a deterministic software fleet simulator.
+- **Fleet software:** a versioned facility graph, route planning, capability-based dispatch, lane and node reservations, failure-aware dynamic task reassignment, wait-for deadlock detection with time-aware traffic reservations and congestion-aware recovery, charging, order lifecycle, and a deterministic software fleet simulator.
 - **Order API and web pages:** a standard-library HTTP API with idempotency, bearer-token scopes (`wms`, `operator`, `gateway:<robot_id>`, `admin`), TLS, rate limiting and audit logging; a control room, a WMS dispatcher and a 3D fleet view. See [Web interfaces and API](docs/architecture/WEB_INTERFACES_AND_API.md).
 - **External fleet integration:** VDA 5050 v3 exporters and an MQTT gateway with inbound orders and instant actions, tested against an embedded broker and a Mosquitto container. No live fleet master has been tested.
 - **Drive development:** a CiA 402 codec, virtual CAN bus and drive model, a TCP drive daemon and a C++ ROS hardware client, exercised only against the virtual bus.
@@ -108,6 +108,8 @@ Robot geometry, drivetrain parameters, and component choices include estimates a
 | [Product requirements](docs/architecture/PRODUCT_REQUIREMENTS.md) | Requirements with their current status |
 | [System architecture](docs/architecture/SYSTEM_ARCHITECTURE.md) | Platform layers and subsystem boundaries |
 | [Facility and fleet layer](docs/architecture/FACILITY_AND_FLEET_LAYER.md) | Facility model, dispatch, reservations, API, MQTT and simulation |
+| [Task reassignment](docs/engineering/TASK_REASSIGNMENT.md) | Failure-aware dynamic task reassignment, lifecycle states, recovery, and benchmark |
+| [Traffic coordination](docs/engineering/TRAFFIC_COORDINATION.md) | Wait-for deadlock detection, time-aware reservations, starvation prevention, and benchmark |
 | [Web interfaces and API](docs/architecture/WEB_INTERFACES_AND_API.md) | The three web pages and the `/api/v1/v2` endpoints |
 | [Language and runtime strategy](docs/architecture/LANGUAGE_AND_RUNTIME_STRATEGY.md) | Languages, runtimes and migrations under consideration (proposed, ADR-017) |
 | [Hardware abstraction](docs/architecture/HARDWARE_ABSTRACTION.md) | ROS 2 hardware boundary and backend status |

@@ -29,6 +29,7 @@ from .robot_lifecycle import (
     ReassignmentRecord,
     RobotLifecycleState,
 )
+from .traffic_recovery import TrafficManager, TrafficPolicyConfig
 
 
 class FleetCoordinatorBase:
@@ -48,6 +49,7 @@ class FleetCoordinatorBase:
         heartbeat_timeout: float = 30.0,
         stall_timeout: float = 120.0,
         reassignment_weights: ReassignmentWeights | None = None,
+        traffic_policy: TrafficPolicyConfig | None = None,
     ) -> None:
         if progress_stale_after < 0:
             raise ValueError("progress_stale_after must be >= 0")
@@ -83,6 +85,7 @@ class FleetCoordinatorBase:
         self._detection_latencies_s: list[float] = []
         self._reassignment_wall_us: list[float] = []
         self._cleanup_latencies_us: list[float] = []
+        self.traffic_manager = TrafficManager(facility, policy=traffic_policy)
         self.orders: list[Order] = []
         self.node_owner: dict[str, str] = {}
         self.edge_owner: dict[str, str] = {}
@@ -156,8 +159,9 @@ class FleetCoordinatorBase:
         self.node_owner[node_id] = robot_id
 
     def _del_node_owner(self, node_id: str, t: float) -> None:
-        if node_id in self.node_owner:
-            del self.node_owner[node_id]
+        owner = self.node_owner.pop(node_id, None)
+        if owner is not None:
+            self.traffic_manager.reservations.release_resource(owner, node_id, reason="released")
         start = self._node_reserved_at.pop(node_id, None)
         if start is not None:
             self._node_reserved_s[node_id] = self._node_reserved_s.get(node_id, 0.0) + max(
@@ -176,8 +180,9 @@ class FleetCoordinatorBase:
         self.edge_owner[edge_id] = robot_id
 
     def _del_edge_owner(self, edge_id: str, t: float) -> None:
-        if edge_id in self.edge_owner:
-            del self.edge_owner[edge_id]
+        owner = self.edge_owner.pop(edge_id, None)
+        if owner is not None:
+            self.traffic_manager.reservations.release_resource(owner, edge_id, reason="released")
         start = self._edge_reserved_at.pop(edge_id, None)
         if start is not None:
             self._edge_reserved_s[edge_id] = self._edge_reserved_s.get(edge_id, 0.0) + max(
@@ -340,3 +345,4 @@ class FleetCoordinatorBase:
         def clear_hold(self, robot_id: str, node_id: str, t: float = 0.0, force: bool = False) -> None: ...
         def _emit_reassignment_event(self, event_type: str, t: float, robot_id: str, **kwargs: Any) -> Any: ...
         def _cleanup_robot_reservations(self, robot_id: str, t: float, reason_code: str, mode: str, order_id: str) -> tuple[tuple[str, ...], tuple[str, ...], bool]: ...
+        def traffic_snapshot(self, now: float | None = None) -> dict[str, Any]: ...

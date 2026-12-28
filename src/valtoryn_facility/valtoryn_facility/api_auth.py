@@ -110,6 +110,7 @@ ROUTE_SCOPES = {
     "post_robot_unavailable": (OPERATOR_SCOPE,),
     "post_robot_recover": (OPERATOR_SCOPE,),
     "post_reassignment_reconcile": (OPERATOR_SCOPE,),
+    "post_traffic_resolve": (OPERATOR_SCOPE,),
     "get_audit": (OPERATOR_SCOPE,),
     "post_sim_control": (OPERATOR_SCOPE,),
     # ---- 3D fleet view (/v2) ----

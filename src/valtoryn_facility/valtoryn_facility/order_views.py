@@ -114,6 +114,7 @@ class OrderViewsMixin(_Host):
                 "holds": holds,
                 "analytics": self.coordinator.analytics(now),
                 "reassignment": self.coordinator.reassignment_snapshot(now),
+                "traffic": self.coordinator.traffic_snapshot(now),
                 "events": list(self.coordinator.events[-200:]),
             }
 

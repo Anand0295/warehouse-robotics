@@ -262,6 +262,10 @@ class OrderFlowMixin(_Host):
         self.route_edges[robot_id] = edge_ids
         self.route_index[robot_id] = 0
         self._requeued_from.pop(order.order_id, None)
+        self.traffic_manager.reservations.cancel_robot(robot_id, reason="replaced route")
+        self.traffic_manager.reservations.reserve_route(
+            robot_id, node_ids, edge_ids, t, order_id=order.order_id, priority=order.request.priority
+        )
         self._log(t, f"{order.order_id} started on {robot_id}")
         started.append(order)
         if (

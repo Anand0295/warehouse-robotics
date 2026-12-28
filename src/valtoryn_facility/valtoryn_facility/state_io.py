@@ -331,6 +331,7 @@ def coordinator_to_dict(coordinator: FleetCoordinator) -> dict[str, Any]:
         "reassignment_events": [
             evt.to_dict() for evt in coordinator.reassignment_events
         ],
+        "traffic": coordinator.traffic_manager.to_dict(),
     }
 
 
@@ -466,6 +467,7 @@ def coordinator_from_dict(
         ReassignmentEvent.from_dict(raw)
         for raw in data.get("reassignment_events", [])
     ]
+    coordinator.traffic_manager.load_dict(data.get("traffic"))
     return coordinator
 
 

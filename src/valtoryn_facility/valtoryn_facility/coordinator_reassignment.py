@@ -274,6 +274,13 @@ class ReassignmentMixin(_Host):
         self._cleanup_latencies_us.append(elapsed_us)
         if len(self._cleanup_latencies_us) > self.MAX_REASSIGNMENT_HISTORY:
             del self._cleanup_latencies_us[: len(self._cleanup_latencies_us) - self.MAX_REASSIGNMENT_HISTORY]
+        if mode == "all":
+            self.traffic_manager.reservations.cancel_robot(robot_id, reason=reason_code)
+        else:
+            for n in released_nodes:
+                self.traffic_manager.reservations.release_resource(robot_id, n, reason=reason_code)
+            for e in released_edges:
+                self.traffic_manager.reservations.release_resource(robot_id, e, reason=reason_code)
 
         rel_n, rel_e = tuple(sorted(released_nodes)), tuple(sorted(released_edges))
         if rel_n or rel_e:

@@ -1390,6 +1390,7 @@
       1e-3,
       ...topRows.map((r) => (r.wait_time_s || 0) + 0.15 * (r.reserved_time_s || 0))
     );
+    $("traffic-panel") && renderTrafficPanel(state.live?.traffic);
     bnBox.innerHTML = topRows.length
       ? topRows
           .map((r) => {
@@ -1545,6 +1546,117 @@
     $("events-log").innerHTML = events.length
       ? events.slice(0, 120).map((e) => `<div class="event-line">${escapeHtml(e)}</div>`).join("")
       : `<div class="empty-state">No coordinator events recorded yet.</div>`;
+  }
+
+  function renderTrafficPanel(traffic) {
+    const panel = $("traffic-panel");
+    if (!panel) return;
+    if (!traffic) {
+      panel.innerHTML = `<div class="empty-state">Traffic telemetry unavailable.</div>`;
+      return;
+    }
+    const parts = [];
+    const alerts = traffic.deadlock_alerts || [];
+    const zones = traffic.congested_zones || [];
+    const waits = Object.entries(traffic.wait_durations || {});
+    const starved = new Set((traffic.starved_robots || []).map((s) => s.robot_id));
+    const res = traffic.reservations || {};
+    const activeRes = res.active || [];
+    const history = traffic.resolution_history || [];
+
+    parts.push(`
+      <div class="fault-card">
+        <div class="order-meta mono">
+          <span>Detected: <strong>${traffic.deadlocks_detected ?? 0}</strong></span>
+          <span>Resolved: <strong>${traffic.deadlocks_resolved ?? 0}</strong></span>
+          <span>Active Res: <strong>${res.active_count ?? 0}</strong></span>
+          <span>Starved: <strong>${starved.size}</strong></span>
+        </div>
+      </div>
+    `);
+
+    if (zones.length > 0) {
+      const zHtml = zones
+        .slice(0, 5)
+        .map((z) => `<span class="badge badge-amber">${escapeHtml(z.zone)} (${escapeHtml(z.score)})</span>`)
+        .join(" ");
+      parts.push(`<div class="fault-card"><div class="order-meta mono"><span>Congested: ${zHtml}</span></div></div>`);
+    }
+
+    for (const a of alerts) {
+      parts.push(`
+        <div class="fault-card severe">
+          <div class="order-card-head">
+            <strong class="mono">DEADLOCK: ${escapeHtml(a.kind)}</strong>
+            <span class="badge badge-rose">${escapeHtml((a.robots || []).join(", "))}</span>
+          </div>
+          <div class="order-meta mono">
+            <span>Resources: ${escapeHtml((a.resources || []).join(", ") || "—")}</span>
+            <span>t=${a.detected_at}s</span>
+          </div>
+          <div class="order-detail-box err mono">${escapeHtml(a.detail || "")}</div>
+        </div>
+      `);
+    }
+
+    if (waits.length > 0) {
+      const wHtml = waits
+        .map(
+          ([rid, sec]) =>
+            `<span class="badge ${starved.has(rid) ? "badge-rose" : "badge-muted"}">${escapeHtml(rid)}: ${escapeHtml(sec)}s${starved.has(rid) ? " (STARVED)" : ""}</span>`
+        )
+        .join(" ");
+      parts.push(`<div class="fault-card"><div class="order-meta mono"><span>Waiting: ${wHtml}</span></div></div>`);
+    }
+
+    if (activeRes.length > 0) {
+      const rows = activeRes
+        .slice(0, 8)
+        .map(
+          (r) => `
+          <tr>
+            <td>${escapeHtml(r.resource_id)}</td>
+            <td>${escapeHtml(r.resource_kind)}</td>
+            <td>${escapeHtml(r.robot_id)}</td>
+            <td>${r.start_t}–${r.end_t}s</td>
+          </tr>`
+        )
+        .join("");
+      parts.push(`
+        <div class="audit-table-wrap">
+          <table class="audit-table mono">
+            <thead><tr><th>Resource</th><th>Kind</th><th>Robot</th><th>Window</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      `);
+    }
+
+    if (history.length > 0) {
+      const rows = history
+        .slice(0, 8)
+        .map(
+          (h) => `
+          <tr>
+            <td>${escapeHtml(h.kind)}</td>
+            <td>${escapeHtml(h.victim_robot || "—")}</td>
+            <td>${escapeHtml((h.alternative_route || []).join("→") || "—")}</td>
+            <td>${escapeHtml(h.status)}</td>
+          </tr>`
+        )
+        .join("");
+      parts.push(`
+        <div class="audit-table-wrap">
+          <table class="audit-table mono">
+            <thead><tr><th>Conflict</th><th>Yield</th><th>Alt Route</th><th>Status</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      `);
+    } else if (!alerts.length && !activeRes.length) {
+      parts.push(`<div class="empty-state">No deadlocks or active time-window reservations.</div>`);
+    }
+    panel.innerHTML = parts.join("");
   }
 
   function renderReassignmentPanel(rea) {
@@ -2170,6 +2282,19 @@
         await pollOnce(true);
       }
     });
+
+    const resolveDeadlocksBtn = $("resolve-deadlocks-btn");
+    if (resolveDeadlocksBtn) {
+      resolveDeadlocksBtn.addEventListener("click", async () => {
+        const res = await apiFetch("/traffic/resolve", { method: "POST", body: {} });
+        if (!res.ok) {
+          showBanner("operator-feedback", "err", `${res.status} ${res.data?.error?.code}: ${res.data?.error?.detail}`);
+        } else {
+          showBanner("operator-feedback", "ok", `Traffic recovery: ${res.data.actions?.length ?? 0} action(s) taken.`);
+        }
+        await pollOnce(true);
+      });
+    }
 
     const reconcileBtn = $("reconcile-reassignments-btn");
     if (reconcileBtn) {

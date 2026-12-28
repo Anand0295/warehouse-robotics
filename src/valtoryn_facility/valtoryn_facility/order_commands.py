@@ -532,3 +532,19 @@ class OrderCommandsMixin(OrderViewsMixin):
                 "reassigned": reassigned,
                 "reassignment": self.coordinator.reassignment_snapshot(t),
             }
+
+    # ---- deadlock prevention & traffic recovery ------------------------
+    def traffic_state(self) -> dict[str, Any]:
+        with self._lock:
+            return self.coordinator.traffic_snapshot(self.now())
+
+    @_mutating
+    def resolve_traffic_deadlocks(self, body: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            t = self._time(body)
+            actions = self.coordinator.resolve_traffic_deadlocks(t)
+            self._persist()
+            return {
+                "actions": actions,
+                "traffic": self.coordinator.traffic_snapshot(t),
+            }

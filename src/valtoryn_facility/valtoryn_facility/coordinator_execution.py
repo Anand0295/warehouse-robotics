@@ -248,6 +248,7 @@ class ExecutionMixin(_Host):
             self._del_node_owner(node_id, now)
         for edge_id in [e for e, owner in self.edge_owner.items() if owner == robot_id]:
             self._del_edge_owner(edge_id, now)
+        self.traffic_manager.reservations.cancel_robot(robot_id, reason="route released")
 
     def go_offline(self, robot_id: str, t: float = 0.0) -> None:
         now = self._touch_time(t)

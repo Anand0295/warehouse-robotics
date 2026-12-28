@@ -198,6 +198,8 @@ class FleetApiHandler(V1RoutesMixin, V2RoutesMixin, FleetApiHandlerBase):
         ),
         ("GET", rf"{_PREFIX}/reassignment$", "get_reassignment"),
         ("POST", rf"{_PREFIX}/reassignment/reconcile$", "post_reassignment_reconcile"),
+        ("GET", rf"{_PREFIX}/traffic$", "get_traffic"),
+        ("POST", rf"{_PREFIX}/traffic/resolve$", "post_traffic_resolve"),
         ("GET", rf"{_PREFIX}/snapshot$", "get_snapshot"),
     )
 
