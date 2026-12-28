@@ -5,6 +5,7 @@ Split out of ``coordinator.py`` (roadmap step 4.2); the methods are unchanged.
 from __future__ import annotations
 
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from .dispatch import (
@@ -23,6 +24,7 @@ from .coordinator_models import (
     _request_differences,
     MAX_DELAY_REASON,
 )
+from .robot_lifecycle import RobotLifecycleState
 
 
 if TYPE_CHECKING:
@@ -174,8 +176,13 @@ class OrderFlowMixin(_Host):
         pending.sort(key=lambda o: (-o.request.priority, o.created_at, o.order_id))
         occupied = self._occupied_node_owners()
         for order in pending:
+            req = (
+                replace(order.request, robot_id="")
+                if order.order_id in self._unpinned_orders and order.request.robot_id
+                else order.request
+            )
             assignment = select_robot(
-                order.request,
+                req,
                 self.robots,
                 self.facility,
                 self.min_battery,
@@ -187,6 +194,7 @@ class OrderFlowMixin(_Host):
                     | set(self.holds)
                     | set(self.paused)
                     | set(self.yield_tasks)
+                    | self._non_dispatchable_lifecycle_robots()
                 ),
                 offline=self.offline,
                 occupied_nodes=occupied,
@@ -246,10 +254,18 @@ class OrderFlowMixin(_Host):
         )
         robot = self.robots[robot_id]
         robot.available = False
+        if self.robot_lifecycle_state(robot_id) is RobotLifecycleState.AVAILABLE:
+            self._set_lifecycle_state(robot_id, RobotLifecycleState.BUSY)
+        self.last_heartbeat.setdefault(robot_id, t)
         self._active[robot_id] = order
         self.routes[robot_id] = node_ids
         self.route_edges[robot_id] = edge_ids
         self.route_index[robot_id] = 0
+        self._requeued_from.pop(order.order_id, None)
+        self.traffic_manager.reservations.cancel_robot(robot_id, reason="replaced route")
+        self.traffic_manager.reservations.reserve_route(
+            robot_id, node_ids, edge_ids, t, order_id=order.order_id, priority=order.request.priority
+        )
         self._log(t, f"{order.order_id} started on {robot_id}")
         started.append(order)
         if (
@@ -323,6 +339,7 @@ class OrderFlowMixin(_Host):
             reported_at=float(t),
         )
         self.progress[robot_id] = report
+        self.last_heartbeat[robot_id] = float(t)
         detail = f"ETA {eta:.1f}s" if eta is not None else "no ETA"
         if reason:
             detail += f", delay: {reason}"

@@ -113,14 +113,21 @@ class OrderViewsMixin(_Host):
                 },
                 "holds": holds,
                 "analytics": self.coordinator.analytics(now),
+                "reassignment": self.coordinator.reassignment_snapshot(now),
+                "traffic": self.coordinator.traffic_snapshot(now),
                 "events": list(self.coordinator.events[-200:]),
             }
 
     def _robot_view(self, robot: RobotState) -> dict[str, Any]:
+        failure = self.coordinator.failure_records.get(robot.robot_id)
+        last_hb = self.coordinator.last_heartbeat.get(robot.robot_id)
         return {
             "robot_id": robot.robot_id,
             "at_node": robot.at_node,
             "available": robot.available,
+            "lifecycle_state": self.coordinator.robot_lifecycle_state(robot.robot_id).value,
+            "failure": None if failure is None else failure.to_dict(),
+            "last_heartbeat": None if last_hb is None else round(last_hb, 3),
             "battery": round(robot.battery, 4),
             "offline": robot.robot_id in self.coordinator.offline,
             "paused": robot.robot_id in self.coordinator.paused,

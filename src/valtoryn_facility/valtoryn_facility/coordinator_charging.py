@@ -147,6 +147,7 @@ class ChargingMixin(_Host):
             raise ValueError(f"battery level must be within 0..1, got {level!r}")
         robot = self.robots[robot_id]
         robot.battery = numeric_level
+        self.last_heartbeat[robot_id] = float(t)
         task = self.charge_tasks.get(robot_id)
         if task is not None:
             if task.docked and robot.battery >= self.charge_resume:

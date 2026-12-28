@@ -249,6 +249,36 @@ class V1RoutesMixin(_Host):
     ) -> dict[str, Any]:
         return self.service.resume_robot(self._param(match, "robot_id"), body)
 
+    def get_reassignment(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.reassignment_state()
+
+    def post_reassignment_reconcile(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.reconcile_reassignments(body)
+
+    def post_robot_unavailable(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.mark_robot_unavailable(self._param(match, "robot_id"), body)
+
+    def post_robot_recover(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.recover_robot(self._param(match, "robot_id"), body)
+
+    def get_traffic(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.traffic_state()
+
+    def post_traffic_resolve(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.resolve_traffic_deadlocks(body)
+
     def get_snapshot(
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
     ) -> dict[str, Any]:

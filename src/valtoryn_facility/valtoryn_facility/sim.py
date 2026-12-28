@@ -54,6 +54,11 @@ class FleetSimulator:
 
     # ---- bookkeeping ---------------------------------------------------
     def _sync_movers(self) -> None:
+        # Drop movers whose route was cleared externally (e.g. hold or reassignment).
+        for robot_id in [
+            rid for rid in self.movers if rid not in self.coordinator.routes
+        ]:
+            del self.movers[robot_id]
         for robot_id, route in self.coordinator.routes.items():
             existing = self.movers.get(robot_id)
             if existing is not None and existing.node_ids == route:

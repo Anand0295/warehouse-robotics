@@ -21,6 +21,15 @@ from .coordinator_models import (
     ProgressReport,
     Order,
 )
+from .occupancy import StallDetector
+from .reassignment_scoring import ReassignmentWeights
+from .robot_lifecycle import (
+    FailureRecord,
+    ReassignmentEvent,
+    ReassignmentRecord,
+    RobotLifecycleState,
+)
+from .traffic_recovery import TrafficManager, TrafficPolicyConfig
 
 
 class FleetCoordinatorBase:
@@ -37,9 +46,17 @@ class FleetCoordinatorBase:
         charge_rate: float = 0.01,
         progress_stale_after: float = 60.0,
         avoid_occupied_nodes: bool = False,
+        heartbeat_timeout: float = 30.0,
+        stall_timeout: float = 120.0,
+        reassignment_weights: ReassignmentWeights | None = None,
+        traffic_policy: TrafficPolicyConfig | None = None,
     ) -> None:
         if progress_stale_after < 0:
             raise ValueError("progress_stale_after must be >= 0")
+        if heartbeat_timeout < 0:
+            raise ValueError("heartbeat_timeout must be >= 0")
+        if stall_timeout <= 0:
+            raise ValueError("stall_timeout must be > 0")
         self.facility = facility
         self.robots = robots
         self.min_battery = min_battery
@@ -49,6 +66,26 @@ class FleetCoordinatorBase:
         self.charge_rate = charge_rate
         self.progress_stale_after = progress_stale_after
         self.avoid_occupied_nodes = avoid_occupied_nodes
+        self.heartbeat_timeout = float(heartbeat_timeout)
+        self.stall_timeout = float(stall_timeout)
+        self.reassignment_weights = reassignment_weights or ReassignmentWeights()
+        self._stall_detector = StallDetector(stall_timeout=self.stall_timeout)
+        self.lifecycle_states: dict[str, RobotLifecycleState] = {
+            rid: RobotLifecycleState.AVAILABLE for rid in robots
+        }
+        self.failure_records: dict[str, FailureRecord] = {}
+        self.last_heartbeat: dict[str, float] = {}
+        self._offline_since: dict[str, float] = {}
+        self._failure_paused: set[str] = set()
+        self._requeued_from: dict[str, str] = {}
+        self._unpinned_orders: set[str] = set()
+        self.reassignment_records: dict[str, ReassignmentRecord] = {}
+        self.reassignment_history: list[ReassignmentRecord] = []
+        self.reassignment_events: list[ReassignmentEvent] = []
+        self._detection_latencies_s: list[float] = []
+        self._reassignment_wall_us: list[float] = []
+        self._cleanup_latencies_us: list[float] = []
+        self.traffic_manager = TrafficManager(facility, policy=traffic_policy)
         self.orders: list[Order] = []
         self.node_owner: dict[str, str] = {}
         self.edge_owner: dict[str, str] = {}
@@ -122,8 +159,9 @@ class FleetCoordinatorBase:
         self.node_owner[node_id] = robot_id
 
     def _del_node_owner(self, node_id: str, t: float) -> None:
-        if node_id in self.node_owner:
-            del self.node_owner[node_id]
+        owner = self.node_owner.pop(node_id, None)
+        if owner is not None:
+            self.traffic_manager.reservations.release_resource(owner, node_id, reason="released")
         start = self._node_reserved_at.pop(node_id, None)
         if start is not None:
             self._node_reserved_s[node_id] = self._node_reserved_s.get(node_id, 0.0) + max(
@@ -142,8 +180,9 @@ class FleetCoordinatorBase:
         self.edge_owner[edge_id] = robot_id
 
     def _del_edge_owner(self, edge_id: str, t: float) -> None:
-        if edge_id in self.edge_owner:
-            del self.edge_owner[edge_id]
+        owner = self.edge_owner.pop(edge_id, None)
+        if owner is not None:
+            self.traffic_manager.reservations.release_resource(owner, edge_id, reason="released")
         start = self._edge_reserved_at.pop(edge_id, None)
         if start is not None:
             self._edge_reserved_s[edge_id] = self._edge_reserved_s.get(edge_id, 0.0) + max(
@@ -264,6 +303,7 @@ class FleetCoordinatorBase:
                         else False
                     ),
                     "held": robot_id in self.holds,
+                    "lifecycle_state": self.robot_lifecycle_state(robot_id).value,
                     "progress": self.progress_view(robot_id),
                 }
                 for robot_id, robot in sorted(self.robots.items())
@@ -273,6 +313,7 @@ class FleetCoordinatorBase:
                 "edges": dict(sorted(self.edge_owner.items())),
             },
             "events": list(self.events),
+            "reassignment": self.reassignment_snapshot(),
         }
 
     # The event log is a diagnostic ring buffer: it is persisted and returned
@@ -296,3 +337,19 @@ class FleetCoordinatorBase:
         def _has_chargers(self) -> bool: ...
         def _finish_yield(self, robot_id: str, t: float, cooldown_s: float = 0.0) -> None: ...
         def _finish_charge(self, robot_id: str, t: float) -> None: ...
+        def robot_lifecycle_state(self, robot_id: str) -> RobotLifecycleState: ...
+        def _set_lifecycle_state(self, robot_id: str, target: RobotLifecycleState) -> tuple[RobotLifecycleState, RobotLifecycleState]: ...
+        def _non_dispatchable_lifecycle_robots(self) -> set[str]: ...
+        def reassignment_snapshot(self, now: float | None = None) -> dict[str, Any]: ...
+        def _try_start(self, order: Order, assignment: Any, t: float, started: list[Order], occupied: dict[str, str] | None = None) -> None: ...
+        def clear_hold(self, robot_id: str, node_id: str, t: float = 0.0, force: bool = False) -> None: ...
+        def _emit_reassignment_event(
+            self, event_type: str, t: float, robot_id: str, *,
+            task_id: str = "", reason_code: str = "", detail: str = "",
+            previous_robot_id: str = "", replacement_robot_id: str = "",
+            state_from: str = "", state_to: str = "",
+            released_nodes: tuple[str, ...] = (), released_edges: tuple[str, ...] = (),
+            metadata: dict[str, Any] | None = None,
+        ) -> ReassignmentEvent: ...
+        def _cleanup_robot_reservations(self, robot_id: str, t: float, reason_code: str, mode: str, order_id: str) -> tuple[tuple[str, ...], tuple[str, ...], bool]: ...
+        def traffic_snapshot(self, now: float | None = None) -> dict[str, Any]: ...

@@ -13,6 +13,7 @@ from .coordinator_models import (
     RobotHold,
     Order,
 )
+from .robot_lifecycle import RobotLifecycleState
 
 
 if TYPE_CHECKING:
@@ -60,6 +61,7 @@ class ExecutionMixin(_Host):
                 self._del_edge_owner(passed_edge, t)
         self.route_index[robot_id] = index
         self.robots[robot_id].at_node = node_id
+        self.last_heartbeat[robot_id] = float(t)
 
         task = self.charge_tasks.get(robot_id)
         if (
@@ -146,12 +148,22 @@ class ExecutionMixin(_Host):
                 0.0, now - order.started_at
             )
         self._release(robot_id, t=now)
-        self.robots[robot_id].available = True
         self._active.pop(robot_id, None)
         self.routes.pop(robot_id, None)
         self.route_edges.pop(robot_id, None)
         self.route_index.pop(robot_id, None)
         self._offline_completions.pop(robot_id, None)
+        lc = self.robot_lifecycle_state(robot_id)
+        if lc in (
+            RobotLifecycleState.UNAVAILABLE,
+            RobotLifecycleState.RECOVERING,
+            RobotLifecycleState.DEGRADED,
+        ):
+            self.robots[robot_id].available = False
+        else:
+            self.robots[robot_id].available = True
+            if lc is RobotLifecycleState.BUSY:
+                self._set_lifecycle_state(robot_id, RobotLifecycleState.AVAILABLE)
 
     def _hold_or_release(self, order: Order, reason: str, t: float) -> None:
         """Free the robot if its position is known, otherwise hold it in place.
@@ -222,7 +234,11 @@ class ExecutionMixin(_Host):
         del self.holds[robot_id]
         robot = self.robots[robot_id]
         robot.at_node = node_id
-        robot.available = robot_id not in self.charge_tasks
+        lc = self.robot_lifecycle_state(robot_id)
+        robot.available = (
+            robot_id not in self.charge_tasks
+            and lc not in (RobotLifecycleState.UNAVAILABLE, RobotLifecycleState.RECOVERING)
+        )
         self._log(t, f"{robot_id} hold cleared at {node_id}")
 
     def _release(self, robot_id: str, t: float | None = None) -> None:
@@ -232,9 +248,12 @@ class ExecutionMixin(_Host):
             self._del_node_owner(node_id, now)
         for edge_id in [e for e, owner in self.edge_owner.items() if owner == robot_id]:
             self._del_edge_owner(edge_id, now)
+        self.traffic_manager.reservations.cancel_robot(robot_id, reason="route released")
 
     def go_offline(self, robot_id: str, t: float = 0.0) -> None:
+        now = self._touch_time(t)
         self.offline.add(robot_id)
+        self._offline_since.setdefault(robot_id, now)
         order = self.active_order(robot_id)
         if order is not None:
             order.comms_lost = True
@@ -244,7 +263,10 @@ class ExecutionMixin(_Host):
         self._log(t, f"{robot_id} offline; released base continues")
 
     def go_online(self, robot_id: str, t: float = 0.0) -> Order | None:
+        now = self._touch_time(t)
         self.offline.discard(robot_id)
+        self._offline_since.pop(robot_id, None)
+        self.last_heartbeat[robot_id] = now
         order = self.active_order(robot_id)
         self._log(t, f"{robot_id} online")
         if robot_id in self._offline_completions and order is not None:

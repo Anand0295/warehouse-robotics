@@ -48,25 +48,39 @@ from .coordinator_models import (  # noqa: F401
     _request_differences,
 )
 from .coordinator_orders import OrderFlowMixin
+from .coordinator_reassignment import ReassignmentMixin
+from .coordinator_recovery import RecoveryMixin
 from .coordinator_traffic import TrafficMixin
 from .dispatch import RobotState  # noqa: F401  (imported from here by other modules)
 from .fleet_analytics import AnalyticsMixin
+from .reassignment_scoring import ReassignmentWeights  # noqa: F401
+from .robot_lifecycle import (  # noqa: F401
+    InvalidLifecycleTransition,
+    ReassignmentEvent,
+    RobotLifecycleState,
+)
 
 __all__ = [
     "ChargeTask",
     "FleetCoordinator",
     "IdempotencyConflict",
+    "InvalidLifecycleTransition",
     "MAX_DELAY_REASON",
     "Order",
     "OrderState",
     "ProgressReport",
+    "ReassignmentEvent",
+    "ReassignmentWeights",
     "RobotHold",
+    "RobotLifecycleState",
     "RobotState",
     "TERMINAL_STATES",
 ]
 
 
 class FleetCoordinator(
+    ReassignmentMixin,
+    RecoveryMixin,
     ExecutionMixin,
     OrderFlowMixin,
     DeadlockMixin,
