@@ -117,6 +117,7 @@ class FleetMixin(_Host):
                 self._paused_before_estop.discard(target)
                 self._paused_before_maintenance.discard(target)
                 self.maintenance.remove_robot(target)
+                coord.health_engine.forget_robot(target)
                 self._robot_avoiding_until.pop(target, None)
                 # Release any reservations held by this robot cleanly
                 coord.paused.discard(target)
