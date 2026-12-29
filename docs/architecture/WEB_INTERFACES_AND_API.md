@@ -214,11 +214,16 @@ All endpoints are served under `/api/v1/v2`:
 | `POST` | `/api/v1/v2/routing/compare` | Benchmark all 3 pathfinding algorithms on any `(start, goal)` pair |
 | `GET/POST/DELETE` | `/api/v1/v2/obstacles` (`/{id}`) | List, inject, or remove runtime dynamic obstacles. 400 if `active` is not `true` or `false`, or `radius` is not a number above 0 |
 | `GET` | `/api/v1/v2/inventory` | Query SKU catalog, search/low-stock filter, alerts, and movements |
-| `POST` | `/api/v1/v2/inventory/items` | Register a new SKU. `sku` is required text, and `location_node` must be a node of the facility. `quantity` must not exceed `max_capacity`, `min_threshold` must be below it, the weight must be above 0, and the barcode must not belong to another item. An existing SKU is overwritten ([#291](https://github.com/valtoryn/warehouse-robotics/issues/291)) |
+| `POST` | `/api/v1/v2/inventory/items` | Register a new SKU. `sku` is required text, and `location_node` must be a node of the facility. `quantity` must not exceed `max_capacity`, `min_threshold` must be below it, the weight must be above 0, and the barcode must not belong to another item. An existing SKU returns 409 (`SKU_ALREADY_EXISTS`) and stays unchanged; use `replenish` to add stock |
 | `POST` | `/api/v1/v2/inventory/replenish` | Replenish SKU stock and record ledger entry. 400 for a missing `sku`, 404 for an unknown one |
 | `POST` | `/api/v1/v2/assistant` | Execute natural-language command via local rule-based parser |
 | `GET/POST` | `/api/v1/v2/scenarios` (`/run`) | List or launch any of the 7 predefined warehouse scenarios |
 | `GET` | `/api/v1/v2/analytics/export` | Download RFC-4180 CSV analytics report |
+| `GET` | `/api/v1/v2/benchmark/analytics` | Key figures and bottlenecks of the running fleet |
+| `GET` | `/api/v1/v2/benchmark/reports` | The newest 25 benchmark reports |
+| `GET` | `/api/v1/v2/benchmark/export` | Benchmark reports as JSON or CSV (`?format=csv`) |
+| `POST` | `/api/v1/v2/benchmark/run` | Run one simulated configuration (`operator` scope); [limits](../engineering/DIGITAL_TWIN_ANALYTICS.md#http-routes) |
+| `POST` | `/api/v1/v2/benchmark/compare` | Compare configurations on the same workload (`operator` scope) |
 | `GET` | `/api/v1/v2/replay/frames` | Historical replay frames for timeline scrubbing |
 | `GET/POST/DELETE` | `/api/v1/v2/snapshots` (`/{id}`, `/{id}/restore`) | Save, list, restore, and delete full simulation snapshots |
 | `GET/POST` | `/api/v1/v2/coordination` (`/reassign`) | Intersection tokens, predicted conflicts, simulated message log & reassignment |

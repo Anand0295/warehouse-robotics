@@ -10,7 +10,8 @@ The fleet intelligence layer attaches cleanly to `TwinEngine` as `self.intellige
 |---|---|
 | `config/intelligence/fleet-intelligence.yaml` | Tunable parameters for EWMA forecasting, severity thresholds, allocator weights, and dynamic rerouting cooldowns. |
 | `src/valtoryn_facility/valtoryn_facility/congestion_predictor.py` | Deterministic EWMA + reserved-route inflow congestion predictor (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`), congestion duration tracking, hot-edge weights, and alternative route suggestions. |
-| `src/valtoryn_facility/valtoryn_facility/task_allocator.py` | Modular task allocator supporting `baseline_nearest` and `weighted_intelligent` strategies (distance, battery headroom, workload, zone congestion, priority), duplicate guards, reassignment cooldowns, and assignment rationale explanations. |
+| `src/valtoryn_facility/valtoryn_facility/fleet_optimizer.py` | Extensible `FleetOptimizationEngine` and `OptimizationPolicy` registry supporting `shortest_distance`, `battery_aware`, `priority_aware`, `congestion_aware`, and `multi_objective` (plus future ML scorers). |
+| `src/valtoryn_facility/valtoryn_facility/task_allocator.py` | Modular task allocator supporting all 5 optimization policies, payload capacity filtering, deadline/urgency awareness, duplicate guards, reassignment cooldowns, and assignment rationale explanations. |
 | `src/valtoryn_facility/valtoryn_facility/dynamic_router.py` | Multi-robot route conflict detection and safe congestion-aware recalculation delegating through `FleetCoordinator.reroute_robot` (never bypassing holds, pauses, or e-stop). |
 | `src/valtoryn_facility/valtoryn_facility/intelligence_assistant.py` | Read-only grounded query engine answering operational questions from live state, refusing safety-bypass prompts, with an optional modular LLM adapter callable (default: `deterministic_query_engine`). |
 | `src/valtoryn_facility/valtoryn_facility/fleet_intelligence.py` | Orchestrator integrating predictor, allocator, router, assistant, battery analytics, delayed task detection, zone occupancy, and unavailable-robot reassignment. |
@@ -34,18 +35,27 @@ The fleet intelligence layer attaches cleanly to `TwinEngine` as `self.intellige
 ## Commands
 
 ```bash
-# Run intelligence unit, integration, scenario, and HTTP tests
-python -m unittest tests.test_fleet_intelligence -v
+# Run intelligence unit, integration, scenario, optimizer, and HTTP tests
+python -m unittest tests.test_fleet_intelligence tests.test_fleet_optimizer -v
 
 # List or run all 9 reproducible intelligence scenarios
 python tools/run_intelligence_scenarios.py --list
 python tools/run_intelligence_scenarios.py --all
 
-# Compare baseline vs intelligent across 4 multi-robot scenarios (JSON + SVG chart)
-python tools/benchmark_intelligence.py
+# Compare baseline vs intelligent and all 5 optimization policies (JSON, CSV, Markdown, SVG)
+python tools/benchmark_intelligence.py --all-strategies --seed 42
 ```
 
-Generated reports (`generated/intelligence_benchmark_report.json` and `generated/intelligence_benchmark_chart.svg`) stay untracked and contain software-simulation measurements only.
+Generated reports (`generated/intelligence_benchmark_report.json`, `.csv`, `.md`, and `.svg`) stay untracked and contain software-simulation measurements only.
+
+## Measured Simulation Benchmark Summary (Seed 42)
+
+Running `python tools/benchmark_intelligence.py --all-strategies --seed 42` across `multiple_simultaneous_tasks`, `high_traffic`, `blocked_aisle`, and `high_congestion` on `warehouse_ai2.yaml` yields:
+
+- `shortest_distance` (`baseline`): `27/30 (90.8%)` completed, `47.02s` avg cycle, `155.3/hr` throughput, `3099.10 Wh`, `408` conflicts, `0` deadlocks, `0` reroutes.
+- `battery_aware`: `26/30 (87.7%)` completed, `47.09s` avg cycle, `2960.08 Wh` (`-4.5%` energy), `376` conflicts (`-7.8%`), `0` deadlocks, `8` reroutes.
+- `congestion_aware`: `26/30 (87.7%)` completed, `47.87s` avg cycle, `3032.81 Wh`, `383` conflicts (`-6.1%`), `0` deadlocks, `11` reroutes.
+- `multi_objective` (`intelligent`): `26/30 (87.7%)` completed, `47.34s` avg cycle, `3040.22 Wh` (`-1.9%` energy), `406` conflicts, `0` deadlocks, `7` reroutes.
 
 ## Known Limitations
 

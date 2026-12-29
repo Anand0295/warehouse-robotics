@@ -108,6 +108,7 @@ class ScenarioMixin(_Host):
                 self.coordination.reset()
                 self.maintenance.reset()
                 self.oms.reset()
+                self.platform.reset()
                 self.intelligence.reset()
                 self.fulfillment.reset()
                 self.custom_shelves = []

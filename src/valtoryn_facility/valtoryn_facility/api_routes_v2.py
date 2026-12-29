@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from . import api_routes_v2_platform as _platform_routes
 from .api_common import (
     ROBOT_NOT_FOUND,
     ApiError,
@@ -16,6 +17,7 @@ from .api_common import (
     _optional_text,
     _required_text,
 )
+from .inventory import DuplicateSkuError
 
 
 if TYPE_CHECKING:
@@ -176,6 +178,8 @@ class V2RoutesMixin(_Host):
                 timestamp=self.service.twin.now(),
             )
             return 201, {"item": item}
+        except DuplicateSkuError as exc:
+            raise ApiError(409, "SKU_ALREADY_EXISTS", str(exc)) from exc
         except (KeyError, ValueError) as exc:
             raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
 
@@ -368,6 +372,36 @@ class V2RoutesMixin(_Host):
         if not self.service.twin.builder.delete(sid):
             raise ApiError(404, "NOT_FOUND", f"unknown custom scenario {sid!r}")
         return {"deleted": sid}
+
+    # ---- Multi-warehouse digital-twin platform routes (delegated to api_routes_v2_platform) ----
+    def get_v2_platform_sync(self, match, body, query) -> dict[str, Any]:
+        return _platform_routes.get_v2_platform_sync(self, match, body, query)
+    def get_v2_platform_sessions(self, match, body, query) -> dict[str, Any]:
+        return _platform_routes.get_v2_platform_sessions(self, match, body, query)
+    def post_v2_platform_session_start(self, match, body, query) -> tuple[int, dict[str, Any]]:
+        return _platform_routes.post_v2_platform_session_start(self, match, body, query)
+    def post_v2_platform_session_stop(self, match, body, query) -> dict[str, Any]:
+        return _platform_routes.post_v2_platform_session_stop(self, match, body, query)
+    def get_v2_platform_session_frames(self, match, body, query) -> dict[str, Any]:
+        return _platform_routes.get_v2_platform_session_frames(self, match, body, query)
+    def get_v2_platform_session_export(self, match, body, query) -> dict[str, Any]:
+        return _platform_routes.get_v2_platform_session_export(self, match, body, query)
+    def post_v2_platform_sessions_compare(self, match, body, query) -> dict[str, Any]:
+        return _platform_routes.post_v2_platform_sessions_compare(self, match, body, query)
+    def get_v2_platform_warehouses(self, match, body, query) -> dict[str, Any]:
+        return _platform_routes.get_v2_platform_warehouses(self, match, body, query)
+    def post_v2_platform_warehouse_register(self, match, body, query) -> tuple[int, dict[str, Any]]:
+        return _platform_routes.post_v2_platform_warehouse_register(self, match, body, query)
+    def get_v2_platform_warehouses_compare(self, match, body, query) -> dict[str, Any]:
+        return _platform_routes.get_v2_platform_warehouses_compare(self, match, body, query)
+    def get_v2_platform_warehouse_state(self, match, body, query) -> dict[str, Any]:
+        return _platform_routes.get_v2_platform_warehouse_state(self, match, body, query)
+    def post_v2_platform_layout_validate(self, match, body, query) -> dict[str, Any]:
+        return _platform_routes.post_v2_platform_layout_validate(self, match, body, query)
+    def get_v2_platform_layout_export(self, match, body, query) -> None:
+        return _platform_routes.get_v2_platform_layout_export(self, match, body, query)
+    def get_v2_platform_deployment(self, match, body, query) -> dict[str, Any]:
+        return _platform_routes.get_v2_platform_deployment(self, match, body, query)
 
     # ---- Fleet intelligence and optimization routes --------------------
     def get_v2_intelligence_state(self, match, body, query) -> dict[str, Any]:
