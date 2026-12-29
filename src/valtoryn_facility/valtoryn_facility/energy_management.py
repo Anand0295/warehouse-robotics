@@ -232,23 +232,28 @@ class ChargingDecisionEngine:
         best_queue = 0
         best_free = False
         if candidates:
-            ranked = sorted(
-                candidates,
-                key=lambda c: (
-                    0
-                    if max(0.0, float(c.get("distance_m", 0.0)) * cfg.energy_per_m_empty) <= soc
-                    else 1,
+            def _station_rank_key(c: Mapping[str, Any]) -> tuple[int, float, int, float, str]:
+                dist_m = max(0.0, float(c.get("distance_m", 0.0)))
+                ret_soc = dist_m * cfg.energy_per_m_empty
+                reachable = 0 if (ret_soc + eff_reserve) <= soc else 1
+                queue_len = max(0, int(c.get("queue_length", 0)))
+                busy_slots = queue_len if queue_len > 0 else (0 if c.get("is_free") else 1)
+                est_total_s = (dist_m / 1.5) + (busy_slots * 20.0)
+                return (
+                    reachable,
+                    est_total_s,
                     0 if c.get("is_free") else 1,
-                    float(c.get("queue_length", 0)),
-                    float(c.get("distance_m", 0.0)),
+                    dist_m,
                     str(c.get("station_id", "")),
-                ),
-            )
+                )
+
+            ranked = sorted(candidates, key=_station_rank_key)
             best = ranked[0]
-            best_station_id = str(best["station_id"])
             best_return_soc = max(0.0, float(best.get("distance_m", 0.0)) * cfg.energy_per_m_empty)
-            best_queue = int(best.get("queue_length", 0))
-            best_free = bool(best.get("is_free", False))
+            if (best_return_soc + eff_reserve) <= soc:
+                best_station_id = str(best["station_id"])
+                best_queue = int(best.get("queue_length", 0))
+                best_free = bool(best.get("is_free", False))
 
         est_charge_s = (
             max(0.0, (cfg.charge_resume - soc) / max(1e-6, charge_rate))
@@ -272,12 +277,25 @@ class ChargingDecisionEngine:
             "fleet_size": fleet_size,
         }
 
-        # 1. Critical, unreachable station, or cannot finish active task + reach station + reserve.
+        no_reachable_station = best_station_id is None
+        # 1. Critical, no reachable station, or cannot finish active task + reach station + reserve.
         if (
             soc <= cfg.critical_threshold
-            or (candidates and soc < best_return_soc + eff_reserve)
+            or no_reachable_station
             or (has_active_task and soc < (remaining_task_energy_soc + best_return_soc + eff_reserve))
         ):
+            if not candidates:
+                urgent_reason = f"no charging station available (soc={soc:.0%}, reserve={eff_reserve:.2f})"
+            elif no_reachable_station:
+                urgent_reason = (
+                    f"no reachable charging station within reserve "
+                    f"(soc={soc:.0%}, min_return={best_return_soc:.2f}, reserve={eff_reserve:.2f})"
+                )
+            else:
+                urgent_reason = (
+                    f"soc {soc:.0%} breached critical/return margin "
+                    f"(task={remaining_task_energy_soc:.2f}, return={best_return_soc:.2f}, reserve={eff_reserve:.2f})"
+                )
             return self._record(
                 t,
                 ChargingDecision(
@@ -289,10 +307,7 @@ class ChargingDecisionEngine:
                     estimated_charge_duration_s=est_charge_s,
                     effective_reserve_soc=eff_reserve,
                     soc=soc,
-                    reason=(
-                        f"soc {soc:.0%} breached critical/return margin "
-                        f"(task={remaining_task_energy_soc:.2f}, return={best_return_soc:.2f}, reserve={eff_reserve:.2f})"
-                    ),
+                    reason=urgent_reason,
                     factors=factors,
                 ),
             )
