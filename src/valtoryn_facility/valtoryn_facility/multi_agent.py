@@ -470,6 +470,8 @@ class MultiAgentPlatform:
             if agent.health == AgentHealth.OFFLINE:
                 agent.restarts += 1
                 agent.health = AgentHealth.HEALTHY
+            if agent.role == AgentRole.FLEET_COORDINATOR and self.primary_coordinator_id is None:
+                self.primary_coordinator_id = agent_id
 
     def detect_failures(self, now: float) -> dict[str, Any]:
         """Mark stale agents OFFLINE, release their tasks, and fail over coordinator."""

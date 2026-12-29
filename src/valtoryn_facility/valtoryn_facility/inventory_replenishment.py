@@ -169,6 +169,8 @@ class ReplenishmentTask:
     created_at: float = 0.0
     updated_at: float = 0.0
     completed_at: float | None = None
+    added_quantity: int | None = None
+    unplaced_quantity: int = 0
     reason: str = ""
     history: list[str] = field(default_factory=list)
 
@@ -350,18 +352,24 @@ class ReplenishmentEngine:
                 raise ValueError(f"task {task_id!r} must be IN_TRANSIT to complete (got {task.status.value})")
             if task.task_kind == "REPLENISH":
                 self.in_transit_stock[task.sku] = max(0, self.in_transit_stock.get(task.sku, 0) - task.quantity)
-                self.inventory.replenish(
+                res = self.inventory.replenish(
                     task.sku,
                     task.quantity,
                     note=f"autonomous replenishment {task.task_id}",
                 )
+                added = int(res.get("added", task.quantity))
+                task.added_quantity = added
+                task.unplaced_quantity = max(0, task.quantity - added)
             elif task.task_kind == "RELOCATE":
                 item = self.inventory.items[task.sku]
                 item.location_node = task.target_node
             task.status = ReplenishmentStatus.COMPLETED
             task.updated_at = round(t, 2)
             task.completed_at = round(t, 2)
-            task.history.append(f"t={t:.1f}s: completed by {task.assigned_robot or 'system'}")
+            detail = f"t={t:.1f}s: completed by {task.assigned_robot or 'system'}"
+            if task.unplaced_quantity:
+                detail += f" (added={task.added_quantity}, unplaced={task.unplaced_quantity})"
+            task.history.append(detail)
             return task
 
     def fail_task(self, task_id: str, t: float, reason: str = "robot unavailable") -> ReplenishmentTask:

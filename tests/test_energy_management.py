@@ -226,17 +226,19 @@ class EnergyManagementUnitTests(unittest.TestCase):
         self.assertTrue(cmp_res["energy_aware"]["found"])
 
     def test_review_regression_guards(self) -> None:
-        # 1. Compatible robots & max_capacity survive serialization round-trip.
+        # 1. Compatible robots survive serialization round-trip and unused fields stay absent.
         sched = ChargingScheduler(self.facility, config=ChargingSchedulerConfig(max_stations=1))
         st = next(iter(sched.stations.values()))
         st.compatible_robots = ("amr_02",)
-        st.max_capacity = 2
         restored = ChargingScheduler(self.facility, config=ChargingSchedulerConfig(max_stations=1))
         restored.load_dict(sched.to_dict())
         rst = restored.stations[st.station_id]
         self.assertEqual(rst.compatible_robots, ("amr_02",))
-        self.assertEqual(rst.max_capacity, 2)
+        self.assertNotIn("max_capacity", rst.to_dict())
         self.assertIsNone(restored.select_station("amr_01", "pick_1", 0.20))
+        analytics = compute_fleet_energy_analytics(robots_view=[], stations_view=[], orders_completed=0)
+        self.assertNotIn("unnecessary_charge_trips", analytics)
+        self.assertNotIn("recent_decisions", analytics)
 
         # 2. all_queued(now=...) uses current time for anti-starvation aging.
         q_sched = ChargingScheduler(self.facility, config=ChargingSchedulerConfig(max_stations=1, starvation_age_s=60.0))
