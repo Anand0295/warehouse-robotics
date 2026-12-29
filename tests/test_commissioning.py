@@ -438,6 +438,16 @@ class UmbmarkTests(unittest.TestCase):
                 self.assertIsNone(result["coupling"])
                 self.assertEqual(umbmark.notes(result), [])
 
+    def test_cli_prints_the_dependence_note(self):
+        runs = self._measured([self._zigzag(math.pi / 4)], 1.01, 1.01)
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "runs.json"
+            src.write_text(json.dumps(runs))
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                self.assertEqual(umbmark.main([str(src)]), 0)
+        self.assertRegex(stderr.getvalue(), r"(?m)^kx is only correct if a is 1\.0 .*about 0\.79 %")
+
     def test_no_dependence_note_for_straight_turning_and_square_runs(self):
         paths = {
             "straight": [self._drive((2.0, 0.0))],
