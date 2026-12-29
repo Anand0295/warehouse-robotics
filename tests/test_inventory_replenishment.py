@@ -100,6 +100,17 @@ class InventoryReplenishmentTests(unittest.TestCase):
         self.assertIn("buckets", snap)
         self.assertIn("forecasts", snap)
 
+    def test_recommended_tasks_can_be_assigned_and_completed(self) -> None:
+        self.inv.items["SKU-101"].quantity = 1
+        rec_tasks = self.eng.evaluate_replenishment(t=1.0, create_tasks=False)
+        self.assertTrue(rec_tasks)
+        t0 = rec_tasks[0]
+        self.assertEqual(t0.status, ReplenishmentStatus.RECOMMENDED)
+        self.assertEqual(self.eng.stock_buckets(t0.sku)["in_transit_qty"], 0)
+        assigned = self.eng.assign_task(t0.task_id, "amr_01", 2.0)
+        self.assertEqual(assigned.status, ReplenishmentStatus.IN_TRANSIT)
+        self.assertEqual(self.eng.stock_buckets(t0.sku)["in_transit_qty"], t0.quantity)
+
 
 if __name__ == "__main__":
     unittest.main()

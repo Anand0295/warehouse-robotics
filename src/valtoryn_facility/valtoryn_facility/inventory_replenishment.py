@@ -312,8 +312,8 @@ class ReplenishmentEngine:
                     ),
                     history=[f"t={t:.1f}s: created {prio} replenishment for {qty}x {sku}"],
                 )
+                self.tasks[task.task_id] = task
                 if create_tasks:
-                    self.tasks[task.task_id] = task
                     self.in_transit_stock[sku] = self.in_transit_stock.get(sku, 0) + qty
                 created.append(task)
         return created
@@ -323,6 +323,8 @@ class ReplenishmentEngine:
             task = self.tasks[task_id]
             if task.status not in (ReplenishmentStatus.QUEUED, ReplenishmentStatus.RECOMMENDED):
                 raise ValueError(f"task {task_id!r} cannot be assigned from {task.status.value}")
+            if task.status == ReplenishmentStatus.RECOMMENDED and task.task_kind == "REPLENISH":
+                self.in_transit_stock[task.sku] = self.in_transit_stock.get(task.sku, 0) + task.quantity
             task.assigned_robot = robot_id
             task.status = ReplenishmentStatus.IN_TRANSIT
             task.updated_at = round(t, 2)
@@ -359,7 +361,10 @@ class ReplenishmentEngine:
             task = self.tasks[task_id]
             if task.status in (ReplenishmentStatus.COMPLETED, ReplenishmentStatus.CANCELLED):
                 return task
-            if task.task_kind == "REPLENISH" and task.status != ReplenishmentStatus.FAILED:
+            if (
+                task.task_kind == "REPLENISH"
+                and task.status in (ReplenishmentStatus.QUEUED, ReplenishmentStatus.IN_TRANSIT)
+            ):
                 self.in_transit_stock[task.sku] = max(0, self.in_transit_stock.get(task.sku, 0) - task.quantity)
             task.status = ReplenishmentStatus.FAILED
             task.assigned_robot = None
