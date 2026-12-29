@@ -67,7 +67,18 @@ Measured with `py tools/benchmark_health.py --samples 120 --orders 12` on Window
 
 The baseline run marks every order given to the critical robot as failed. That outcome is an assumption written into the benchmark, not something the simulation produces, so the difference in completed orders shows that restricted robots receive no work, not how much a real fleet would gain.
 
-## 6. Known limitations
+## 6. Reliability intelligence, alert deduplication, and maintenance scheduling
+
+Building on `health_engine.py` and `fault_detector.py`, two additional modules complete the reliability workflow without duplicating raw telemetry storage:
+
+- **`reliability_alerts.py`** (`PredictiveAlertManager`, `PredictiveAlert`, `AlertSeverity`, `AlertStatus`): stateful alert manager with cooldown-based deduplication, severity levels (`NORMAL`, `LOW`, `MEDIUM`, `HIGH`, `CRITICAL`), history, operator acknowledgment, and resolution tracking.
+- **`reliability_intelligence.py`** (`FleetReliabilityEngine`, `ReliabilityInputs`, `ReliabilityWeights`, `MaintenanceRiskLevel`, `MaintenanceScheduler`, `MaintenanceTaskStatus`):
+  - Explainable `0–100` reliability score combining fault frequency, navigation reliability, recovery success rate, battery health, communication stability, uptime, and task reliability.
+  - Guards against misleading scores when telemetry samples are below `min_samples` (`score=None`, `data_sufficient=False`) and explicitly disables Remaining Useful Life claims (`rul_estimate_hours=None`, `rul_status="insufficient_validated_data"`).
+  - Capacity-aware maintenance scheduler (`PENDING`, `SCHEDULED`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`) requiring explicit manual approval (`approved_by`), checking robot availability and active tasks before scheduling.
+  - Event-derived fleet analytics: availability, uptime, risk distribution, MTBF (when `>= 2` failures recorded), and MTTR (when `>= 1` recovery recorded).
+
+## 7. Known limitations
 
 - `POST /api/v1/health/maintenance` only keeps new work away from the robot; it does not stop it. `POST /api/v1/v2/maintenance/{robot_id}/start`, used by the 3D fleet view, pauses the robot and keeps its own record. The two states are not linked yet.
 - No live ROS 2 `/diagnostics` subscriber or Gazebo thermal/battery sensor stream was executed on this Windows host (ROS 2 Jazzy and Gazebo Harmonic are not installed).
