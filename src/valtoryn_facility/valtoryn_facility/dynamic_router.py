@@ -22,8 +22,9 @@ from .pathfinding import find_path
 @dataclass(frozen=True)
 class RouterConfig:
     reroute_severity: str = "HIGH"
-    reroute_cooldown_s: float = 4.0
+    reroute_cooldown_s: float = 3.0
     min_cost_improvement_ratio: float = 0.05
+    min_penalty_threshold: float = 0.8
     congestion_weight: float = 2.5
 
 
@@ -31,8 +32,9 @@ def load_router_config() -> RouterConfig:
     raw = load_intelligence_yaml().get("dynamic_routing") or {}
     return RouterConfig(
         reroute_severity=str(raw.get("reroute_severity", "HIGH")).upper(),
-        reroute_cooldown_s=max(0.5, float(raw.get("reroute_cooldown_s", 4.0))),
+        reroute_cooldown_s=max(0.5, float(raw.get("reroute_cooldown_s", 3.0))),
         min_cost_improvement_ratio=max(0.0, float(raw.get("min_cost_improvement_ratio", 0.05))),
+        min_penalty_threshold=max(0.1, float(raw.get("min_penalty_threshold", 0.8))),
         congestion_weight=max(0.1, float(raw.get("congestion_weight", 2.5))),
     )
 
@@ -48,6 +50,7 @@ class DynamicRouteOptimizer:
         self._reroute_counts_by_order: dict[str, int] = {}
         self._reroute_events: deque[dict[str, Any]] = deque(maxlen=80)
         self._conflict_count = 0
+        self._cumulative_conflicts = 0
 
     def detect_route_conflicts(self, coord: FleetCoordinator) -> list[dict[str, Any]]:
         """Identify upcoming node/edge overlaps across active reserved routes."""
@@ -72,6 +75,7 @@ class DynamicRouteOptimizer:
             )
         with self._lock:
             self._conflict_count = len(conflicts)
+            self._cumulative_conflicts += len(conflicts)
         return conflicts
 
     def evaluate_reroutes(
@@ -111,7 +115,7 @@ class DynamicRouteOptimizer:
                 continue
             rem_edges = edges[idx:]
             cur_penalty = sum(edge_penalties.get(e, 0.0) for e in rem_edges)
-            if cur_penalty < 3.0:
+            if cur_penalty < self.config.min_penalty_threshold:
                 continue
 
             cur_node = route[idx]
@@ -191,6 +195,7 @@ class DynamicRouteOptimizer:
             return {
                 "reroute_count": len(self._reroute_events),
                 "active_conflicts": self._conflict_count,
+                "total_conflicts": self._cumulative_conflicts,
                 "recent_reroutes": list(self._reroute_events)[:12],
             }
 
@@ -198,5 +203,7 @@ class DynamicRouteOptimizer:
         with self._lock:
             self._last_reroute_t.clear()
             self._reroute_counts_by_order.clear()
+            self._conflict_count = 0
+            self._cumulative_conflicts = 0
             self._reroute_events.clear()
             self._conflict_count = 0

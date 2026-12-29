@@ -29,6 +29,7 @@ ROBOT_OFFLINE = "OFFLINE"
 ROBOT_PAUSED = "PAUSED"
 ROBOT_HEALTH_RESTRICTED = "HEALTH_RESTRICTED"
 ROBOT_INSUFFICIENT_ENERGY = "INSUFFICIENT_ENERGY"
+ROBOT_OVERWEIGHT = "EXCEEDS_PAYLOAD_CAPACITY"
 ROBOT_MISSING_CAPABILITY = "MISSING_CAPABILITY"
 ROBOT_UNVERIFIED_CAPABILITY = "UNVERIFIED_CAPABILITY"
 
@@ -52,6 +53,7 @@ class RobotState:
     at_node: str = ""
     available: bool = True
     battery: float = 1.0
+    payload_capacity_kg: float = 50.0
 
 
 @dataclass(frozen=True)
@@ -67,6 +69,8 @@ class OrderRequest:
     # When set, only this robot may take the order (e.g. a VDA 5050 order
     # addressed to one vehicle). Empty means any eligible robot.
     robot_id: str = ""
+    payload_kg: float = 0.0
+    deadline_s: float | None = None
 
 
 @dataclass(frozen=True)
@@ -216,6 +220,11 @@ def select_robot(
             )
             if low_battery_retryable:
                 retryable = True
+            continue
+        if order.payload_kg > 0.0 and robot.payload_capacity_kg < order.payload_kg:
+            reasons.append(
+                f"{robot_id}: {ROBOT_OVERWEIGHT} ({order.payload_kg:.1f}kg > {robot.payload_capacity_kg:.1f}kg)"
+            )
             continue
         if robot.at_node not in facility.nodes:
             reasons.append(f"{robot_id}: {NO_ROUTE} (unknown position {robot.at_node!r})")

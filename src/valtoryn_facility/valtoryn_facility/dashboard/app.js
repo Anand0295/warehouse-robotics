@@ -12,6 +12,7 @@
     whoami: { auth_enabled: false, credential: null, scopes: ["admin"] },
     facilityMap: null,
     live: null,
+    intelligence: null,
     audit: [],
     auditError: null,
     orderFilter: "ALL",
@@ -214,6 +215,12 @@
       }
 
       state.live = res.data;
+      try {
+        const intelRes = await apiFetch("/v2/intelligence/state");
+        if (intelRes.ok) state.intelligence = intelRes.data;
+      } catch {
+        // Optional v2 intelligence endpoint; keep dashboard resilient if disabled.
+      }
       syncRobotAnimationTargets();
       renderAll();
 
@@ -1542,6 +1549,7 @@
       : `<div class="empty-state">No active robot holds, pending verifications, offline robots, or failed orders.</div>`;
 
     renderReassignmentPanel(live.reassignment);
+    renderIntelligencePanel(state.intelligence, live.analytics);
 
     // Coordinator Events
     const q = ($("events-search-input").value || "").trim().toLowerCase();
@@ -1549,6 +1557,76 @@
     $("events-log").innerHTML = events.length
       ? events.slice(0, 120).map((e) => `<div class="event-line">${escapeHtml(e)}</div>`).join("")
       : `<div class="empty-state">No coordinator events recorded yet.</div>`;
+  }
+
+  function renderIntelligencePanel(intel, analytics) {
+    const panel = $("intelligence-panel");
+    const badge = $("intelligence-strategy-badge");
+    if (!panel) return;
+    if (!intel) {
+      if (badge) badge.textContent = "strategy: —";
+      panel.innerHTML = `<div class="empty-state">Fleet intelligence telemetry unavailable.</div>`;
+      return;
+    }
+    const alloc = intel.allocator || {};
+    const cong = intel.congestion || {};
+    const routing = intel.routing || {};
+    const ord = (analytics && analytics.orders) || {};
+    const fleet = (analytics && analytics.fleet) || {};
+    const charging = state.live?.charging || {};
+    const totalEnergyWh = charging.summary?.total_energy_wh ?? charging.total_energy_wh ?? 0;
+
+    if (badge) {
+      badge.textContent = `strategy: ${alloc.strategy || "weighted_intelligent"}`;
+    }
+
+    const hotEdges = cong.hot_edges || [];
+    const hotZones = (cong.zones || []).filter((z) => z.severity === "HIGH" || z.severity === "CRITICAL");
+    const reroutes = routing.recent_reroutes || [];
+    const parts = [];
+
+    parts.push(`
+      <div class="fault-card">
+        <div class="order-meta mono">
+          <span>Util: <strong>${Number(fleet.utilization_pct || 0).toFixed(1)}%</strong></span>
+          <span>Avg Cycle: <strong>${Number(ord.avg_cycle_time_s || 0).toFixed(1)}s</strong></span>
+          <span>Throughput: <strong>${Number(ord.completed_per_hour || 0).toFixed(1)}/hr</strong></span>
+          <span>Energy: <strong>${Number(totalEnergyWh || 0).toFixed(1)} Wh</strong></span>
+          <span>Reroutes: <strong>${routing.reroute_count ?? 0}</strong></span>
+        </div>
+      </div>
+    `);
+
+    if (hotZones.length || hotEdges.length) {
+      const zoneText = hotZones.map((z) => `${z.zone} (${z.severity}, ${z.predicted_score})`).join(", ");
+      const edgeText = hotEdges.slice(0, 5).map((e) => `${e.edge_id} (${e.penalty})`).join(", ");
+      parts.push(`
+        <div class="fault-card warning">
+          <div class="order-card-head">
+            <strong class="mono">Predicted Congested Paths</strong>
+            <span class="badge badge-warn mono">${hotZones.length} zones · ${hotEdges.length} edges</span>
+          </div>
+          ${zoneText ? `<div class="order-detail-box mono">Zones: ${escapeHtml(zoneText)}</div>` : ""}
+          ${edgeText ? `<div class="order-detail-box mono">Hot edges: ${escapeHtml(edgeText)}</div>` : ""}
+        </div>
+      `);
+    } else {
+      parts.push(`<div class="empty-state">No congested zones or hot edges predicted.</div>`);
+    }
+
+    if (reroutes.length) {
+      const latest = reroutes[0];
+      parts.push(`
+        <div class="fault-card">
+          <div class="order-meta mono">
+            <span>Latest Reroute: <strong>${escapeHtml(latest.robot_id)}</strong> (${escapeHtml(latest.order_id)})</span>
+            <span>Penalty: ${latest.old_penalty} → ${latest.new_penalty}</span>
+          </div>
+        </div>
+      `);
+    }
+
+    panel.innerHTML = parts.join("");
   }
 
   function renderTrafficPanel(traffic) {
