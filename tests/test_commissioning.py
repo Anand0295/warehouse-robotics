@@ -5,7 +5,8 @@ Covers:
   - allan_variance: uniform-sampling check, Allan deviation of white noise
     (~tau^-1/2), bias-instability extraction, CSV/JSON loading
   - umbmark: Gauss-Newton recovery of injected systematic odometry errors
-    (Kx, A on diff-drive; Ky only when lateral increments exist)
+    (Kx, A on diff-drive; Ky only when lateral increments exist), and no
+    number for a factor that the runs do not determine
   - check_params: seed registry validates; malformed entries rejected
 
 Run: python -m unittest tests.test_commissioning -v
@@ -299,6 +300,108 @@ class UmbmarkTests(unittest.TestCase):
         for name, doc in cases.items():
             with self.subTest(name), self.assertRaises(ValueError):
                 self._calibrate_doc(doc)
+
+    def _drive(self, *moves: tuple[float, float]) -> list[dict]:
+        """Encoder steps for (metres, radians) moves, 20 equal steps per move."""
+        return [
+            {"fwd": fwd / 20, "lat": 0.0, "dtheta": turn / 20}
+            for fwd, turn in moves
+            for _ in range(20)
+        ]
+
+    def _square(self, side: float, direction: int) -> list[dict]:
+        return self._drive(*[(side, 0.0), (0.0, direction * math.pi / 2)] * 4)
+
+    def _measured(
+        self, paths: list[list[dict]], kx: float, a: float, offset: float = 0.0
+    ) -> list[dict]:
+        """Runs of a robot with these factors, measured `offset` metres off in x and y."""
+        init = {"x": 0.0, "y": 0.0, "theta": 0.0}
+        runs = []
+        for steps in paths:
+            final = umbmark.integrate(steps, init, kx, 1.0, a)
+            final["x"] += offset
+            final["y"] += offset
+            runs.append({"initial_pose": init, "steps": steps, "actual_final": final})
+        return runs
+
+    def _assert_factor(self, result: dict, name: str, expected: float | None) -> None:
+        """A determined factor has its value; an undetermined one is null."""
+        self.assertIs(result[f"{name}_observable"], expected is not None)
+        if expected is None:
+            self.assertIsNone(result[name])
+        else:
+            self.assertAlmostEqual(result[name], expected, delta=0.001)
+            self.assertLessEqual(result[f"{name}_error"], result["error_limit"])
+
+    def test_straight_run_determines_only_kx(self):
+        result = self._calibrate_doc(self._measured([self._drive((2.0, 0.0))], 1.02, 1.01))
+        self._assert_factor(result, "kx", 1.02)
+        self._assert_factor(result, "a", None)
+        self.assertAlmostEqual(result["kx_error"], 0.0025, places=5)  # 5 mm in 2 m
+
+    def test_turning_on_the_spot_determines_only_a(self):
+        result = self._calibrate_doc(self._measured([self._drive((0.0, 3.0))], 1.02, 1.01))
+        self._assert_factor(result, "kx", None)
+        self._assert_factor(result, "a", 1.01)
+
+    def test_closed_square_determines_only_a(self):
+        paths = [self._square(1.0, 1), self._square(1.0, -1)]
+        for offset in (0.0, 0.005):
+            with self.subTest(offset=offset):
+                result = self._calibrate_doc(self._measured(paths, 1.02, 1.0, offset))
+                self._assert_factor(result, "kx", None)
+                self._assert_factor(result, "a", 1.0)
+
+    def test_straight_run_with_turning_run_determines_both(self):
+        paths = [self._drive((2.0, 0.0)), self._drive((0.0, 3.0))]
+        result = self._calibrate_doc(self._measured(paths, 1.02, 1.01))
+        self._assert_factor(result, "kx", 1.02)
+        self._assert_factor(result, "a", 1.01)
+
+    def test_path_too_short_for_the_limit_reports_the_estimated_error(self):
+        # 5 mm in 0.3 m is 1.67 %
+        result = self._calibrate_doc(self._measured([self._drive((0.3, 0.0))], 1.02, 1.0))
+        self._assert_factor(result, "kx", None)
+        self._assert_factor(result, "a", None)
+        self.assertAlmostEqual(result["kx_error"], 0.005 / 0.3, places=5)
+        self.assertIsNone(result["a_error"])  # nothing turned: no error to estimate
+
+    def test_only_the_worse_of_two_coupled_factors_is_removed(self):
+        # The two legs of this zigzag end on the x axis, and both factors move the
+        # end along that axis only. Together neither is determined; alone, one is.
+        for angle, kx, a in ((math.pi / 4, 1.02, None), (math.radians(80), None, 1.01)):
+            with self.subTest(angle=angle):
+                path = self._drive(
+                    (0.0, angle), (1.0, 0.0), (0.0, -2 * angle), (1.0, 0.0), (0.0, angle)
+                )
+                result = self._calibrate_doc(self._measured([path], kx or 1.0, a or 1.0))
+                self._assert_factor(result, "kx", kx)
+                self._assert_factor(result, "a", a)
+
+    def test_ky_keeps_its_rule_and_reports_its_estimated_error(self):
+        path = self._drive((2.0, 0.0), (0.0, 3.0))
+        for step in path[:20]:
+            step["lat"] = 0.001
+        result = self._calibrate_doc(self._measured([path], 1.0, 1.0))
+        self.assertTrue(result["ky_observable"])
+        self.assertIsNotNone(result["ky"])
+        self.assertGreater(result["ky_error"], result["error_limit"])
+
+    def test_cli_says_which_factor_is_not_determined_and_why(self):
+        cases = (
+            ("no information", (2.0, 0.0), "a", "do not depend on it.*limit 1 %"),
+            ("too short", (0.3, 0.0), "kx", r"estimated error 1\.67 %, limit 1 %"),
+        )
+        for name, move, factor, reason in cases:
+            with self.subTest(name), tempfile.TemporaryDirectory() as td:
+                src = Path(td) / "runs.json"
+                src.write_text(json.dumps(self._measured([self._drive(move)], 1.02, 1.0)))
+                stdout, stderr = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                    self.assertEqual(umbmark.main([str(src)]), 0)
+                self.assertIsNone(json.loads(stdout.getvalue())[factor])
+                self.assertRegex(stderr.getvalue(), rf"(?m)^{factor} is not determined.*{reason}")
 
     def test_cli_reports_bad_input_on_one_line_with_exit_code_1(self):
         good = self._make_runs(kx=1.0, ky=1.0, a=1.0)[0]
