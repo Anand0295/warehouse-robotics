@@ -119,3 +119,5 @@ The E0–E4 engineering evidence ladder and L0–L4 safety evidence ladder are s
 - [Hardware abstraction](../architecture/HARDWARE_ABSTRACTION.md)
 - [Facility and fleet layer](../architecture/FACILITY_AND_FLEET_LAYER.md)
 - [Work progress log](../WORK_PROGRESS.md)
+- [Phase 6: Intelligent Energy Management & Charging Optimization](ENERGY_MANAGEMENT_PHASE6.md)
+- [Phase 7: Autonomous Warehouse Orchestration & Order Fulfillment](ORDER_ORCHESTRATION_PHASE7.md)

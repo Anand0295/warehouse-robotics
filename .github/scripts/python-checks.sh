@@ -111,6 +111,11 @@ check "Phase 6 energy management benchmark (smoke, E1 sim)" \
     --out-json "$out/energy_benchmark.json" \
     --out-csv "$out/energy_benchmark.csv" \
     --out-md "$out/energy_benchmark.md"
+check "Phase 7 order orchestration benchmark (smoke, E1 sim)" \
+  python tools/benchmark_orchestration.py --quick \
+    --out-json "$out/orchestration_benchmark.json" \
+    --out-csv "$out/orchestration_benchmark.csv" \
+    --out-md "$out/orchestration_benchmark.md"
 check "Fleet intelligence benchmark (smoke, E1 sim)" \
   python tools/benchmark_intelligence.py --quick \
     --report "$out/intelligence_benchmark.json" \
