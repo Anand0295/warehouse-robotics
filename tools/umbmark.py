@@ -19,10 +19,13 @@ Observability
 Only the final pose of a run is measured, so a factor can be found only
 if it changes that pose. Before the fit, the tool estimates the error
 that a measuring error of POSITION_ERROR_M would cause in each factor,
-from the driven paths alone. If that is more than MAX_FACTOR_ERROR, the
+from the driven path. If that is more than MAX_FACTOR_ERROR, the
 runs do not determine the factor: it is reported as null, with
 ``kx_observable`` or ``a_observable`` false, and the other factors are
-fitted with it held at the ideal value 1.0.
+fitted with it held at the ideal value 1.0. The check is repeated at the
+fitted factors, because a path can be open in the encoder data and closed
+in reality. It then allows RECHECK_MARGIN times the limit, so the error of
+a reported factor can be a little above the limit.
 
 - Kx (forward scale) needs a run that ends away from its start, such as
   a straight run of 2 m. A closed path, such as the UMBmark square, ends
@@ -39,6 +42,7 @@ fitted with it held at the ideal value 1.0.
   1.0 and reported as unobservable, matching UMBmark practice where the
   lateral parameter degenerates for Ackermann/diff geometry. The limit
   above is not applied to Ky; read its estimated error, ``ky_error``.
+  Fitting Ky as well can raise the errors of Kx and A.
 
 ``kx_error``, ``ky_error`` and ``a_error`` are these estimated errors
 (1 sigma, 0.01 = 1 %), and ``error_limit`` is the limit. An error is null
@@ -79,11 +83,14 @@ from pathlib import Path
 # Encoder increments up to this size (metres or radians) count as no movement.
 MIN_INCREMENT = 1e-9
 
-# [EST] Both limits are engineering estimates, not measured on a robot.
+# [EST] These three values are engineering estimates, not measured on a robot.
 # Assumed error (1 sigma) of a measured final position, per axis, in metres.
 POSITION_ERROR_M = 0.005
 # A factor with a larger estimated error than this is not determined (0.01 = 1 %).
 MAX_FACTOR_ERROR = 0.01
+# The check after the fit allows this multiple of the limit, so that measuring
+# noise does not decide about a path that is just below it.
+RECHECK_MARGIN = 2.0
 
 # Heading errors are weighted by this lever arm, so that they are commensurate
 # with position errors in metres. POSITION_ERROR_M is then about 1 degree.
@@ -127,7 +134,7 @@ def residuals(params: list[float], runs: list[dict]) -> list[float]:
 def jacobian(params: list[float], runs: list[dict], free: list[int]) -> list[list[float]]:
     """Change of all residuals with each free factor, one list per factor.
 
-    It depends on the driven paths only, not on the measured final poses.
+    It depends on the steps and the factors, not on the measured final poses.
     """
     eps = 1e-6
     columns = []
@@ -177,38 +184,33 @@ def factor_error(column: list[float], others: list[list[float]]) -> float:
     return POSITION_ERROR_M / size if size > noise else math.inf
 
 
-def find_determined(runs: list[dict], estimate_ky: bool) -> tuple[list[int], list[float]]:
-    """Return the factors to fit and the estimated error of every factor.
+def drop_undetermined(
+    params: list[float], runs: list[dict], free: list[int], errors: list[float], limit: float
+) -> list[int]:
+    """Return the free factors that the runs determine, and update the errors.
 
     While Kx or A is above the limit, the worse of the two is dropped and
     the errors of the others are estimated again without it.
     """
-    free = [KX, KY, A] if estimate_ky else [KX, A]
-    columns = dict(zip(free, jacobian([1.0, 1.0, 1.0], runs, free)))
-    errors = [math.inf] * len(FACTORS)
+    free = list(free)
+    columns = dict(zip(free, jacobian(params, runs, free)))
     while True:
         for j in free:
             errors[j] = factor_error(columns[j], [columns[k] for k in free if k != j])
-        too_large = [j for j in free if j != KY and not errors[j] <= MAX_FACTOR_ERROR]
+        too_large = [j for j in free if j != KY and not errors[j] <= limit]
         if not too_large:
-            return free, errors
+            return free
         # Two factors with the same effect both have an infinite error; the
         # worse one is then the one with the larger error on its own.
         worst = max(too_large, key=lambda j: (errors[j], factor_error(columns[j], [])))
         free.remove(worst)
 
 
-def solve(runs: list[dict], estimate_ky: bool, iters: int = 50) -> dict:
-    """Gauss-Newton fit of the determined factors, minimising pose residuals."""
-    free, errors = find_determined(runs, estimate_ky)
-    p = [1.0] * len(FACTORS)  # start at ideal; factors that are not free stay there
+def fit(runs: list[dict], free: list[int], iters: int) -> list[float]:
+    """Gauss-Newton fit of the free factors; the others stay at the ideal 1.0."""
+    p = [1.0] * len(FACTORS)
     lam = 1e-3
-
-    def cost(v: list[float]) -> float:
-        return sum(e * e for e in residuals(v, runs))
-
     for _ in range(iters if free else 0):
-        base = cost(p)
         # normal equations J^T J dp = -J^T r  (J stored param-major)
         J = jacobian(p, runs, free)
         r = residuals(p, runs)
@@ -221,20 +223,39 @@ def solve(runs: list[dict], estimate_ky: bool, iters: int = 50) -> dict:
         cand = list(p)
         for j, step in zip(free, dp):
             cand[j] += step
-        if cost(cand) < base:
+        r_cand = residuals(cand, runs)
+        if _dot(r_cand, r_cand) < _dot(r, r):
             p = cand
             lam = max(lam * 0.5, 1e-9)
         else:
             lam *= 4
             if lam > 1e3:
                 break
+    return p
+
+
+def solve(runs: list[dict], estimate_ky: bool, iters: int = 50) -> dict:
+    """Fit the factors that the runs determine, minimising pose residuals."""
+    errors = [math.inf] * len(FACTORS)
+    free = [KX, KY, A] if estimate_ky else [KX, A]
+    # Rounding must not decide about a path that is exactly at the limit.
+    limit = MAX_FACTOR_ERROR * (1 + 1e-6)
+    free = drop_undetermined([1.0] * len(FACTORS), runs, free, errors, limit)
+    while True:
+        p = fit(runs, free, iters)
+        # A path can be open at the ideal factors and closed at the fitted ones.
+        still_free = drop_undetermined(p, runs, free, errors, RECHECK_MARGIN * limit)
+        if still_free == free:
+            break
+        free = still_free
     result: dict = {}
     for j, name in enumerate(FACTORS):
         result[name] = p[j] if j in free else None
         result[f"{name}_observable"] = j in free
         result[f"{name}_error"] = None if math.isinf(errors[j]) else errors[j]
     result["error_limit"] = MAX_FACTOR_ERROR
-    result["rms_residual_m"] = math.sqrt(cost(p) / max(len(runs) * 3, 1))
+    r = residuals(p, runs)
+    result["rms_residual_m"] = math.sqrt(_dot(r, r) / max(len(r), 1))
     result["runs_used"] = len(runs)
     return result
 

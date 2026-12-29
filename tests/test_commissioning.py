@@ -347,11 +347,22 @@ class UmbmarkTests(unittest.TestCase):
 
     def test_closed_square_determines_only_a(self):
         paths = [self._square(1.0, 1), self._square(1.0, -1)]
-        for offset in (0.0, 0.005):
-            with self.subTest(offset=offset):
-                result = self._calibrate_doc(self._measured(paths, 1.02, 1.0, offset))
+        for a, offset in ((1.0, 0.0), (1.0, 0.005), (1.01, 0.0)):
+            with self.subTest(a=a, offset=offset):
+                result = self._calibrate_doc(self._measured(paths, 1.02, a, offset))
                 self._assert_factor(result, "kx", None)
-                self._assert_factor(result, "a", 1.0)
+                self._assert_factor(result, "a", a)
+
+    def test_path_that_closes_only_at_the_true_factors_does_not_determine_kx(self):
+        # The encoders record an open arc, but the robot turned 10 % more and drove
+        # a full circle. Its end is then the start for every kx.
+        paths = [self._drive((10.0, 2 * math.pi / 1.1)), self._drive((0.0, 30.0))]
+        result = self._calibrate_doc(self._measured(paths, 1.02, 1.1))
+        self._assert_factor(result, "kx", None)
+        self._assert_factor(result, "a", 1.1)
+        # The same recorded steps determine kx if the robot really drove the open arc.
+        result = self._calibrate_doc(self._measured(paths, 1.02, 1.0))
+        self._assert_factor(result, "kx", 1.02)
 
     def test_straight_run_with_turning_run_determines_both(self):
         paths = [self._drive((2.0, 0.0)), self._drive((0.0, 3.0))]
@@ -366,6 +377,23 @@ class UmbmarkTests(unittest.TestCase):
         self._assert_factor(result, "a", None)
         self.assertAlmostEqual(result["kx_error"], 0.005 / 0.3, places=5)
         self.assertIsNone(result["a_error"])  # nothing turned: no error to estimate
+
+    def test_factor_just_over_the_limit_after_the_fit_is_kept(self):
+        # Three sides of a square: kx has 0.99 % at the ideal factors, 1.05 % at these.
+        quarter = (0.0, math.pi / 2)
+        path = self._drive((1.0, 0.0), quarter, (1.0, 0.0), quarter, (1.0, 0.0))
+        result = self._calibrate_doc(self._measured([path], 1.02, 1.01))
+        self.assertAlmostEqual(result["kx"], 1.02, delta=0.001)
+        self.assertAlmostEqual(result["a"], 1.01, delta=0.001)
+        self.assertAlmostEqual(result["kx_error"], 0.0105, places=4)
+
+    def test_factor_exactly_at_the_limit_is_kept_for_any_number_of_steps(self):
+        for count in (1, 40):  # 5 mm in 0.5 m is 1 %
+            with self.subTest(count=count):
+                path = [{"fwd": 0.5 / count, "lat": 0.0, "dtheta": 0.0}] * count
+                result = self._calibrate_doc(self._measured([path], 1.02, 1.0))
+                self.assertTrue(result["kx_observable"])
+                self.assertAlmostEqual(result["kx"], 1.02, delta=0.001)
 
     def test_only_the_worse_of_two_coupled_factors_is_removed(self):
         # The two legs of this zigzag end on the x axis, and both factors move the
@@ -386,21 +414,25 @@ class UmbmarkTests(unittest.TestCase):
         result = self._calibrate_doc(self._measured([path], 1.0, 1.0))
         self.assertTrue(result["ky_observable"])
         self.assertIsNotNone(result["ky"])
-        self.assertGreater(result["ky_error"], result["error_limit"])
+        # 5 mm in the 20 mm driven sideways: far above the limit, and still reported
+        self.assertAlmostEqual(result["ky_error"], 0.25, places=3)
 
     def test_cli_says_which_factor_is_not_determined_and_why(self):
         cases = (
-            ("no information", (2.0, 0.0), "a", "do not depend on it.*limit 1 %"),
-            ("too short", (0.3, 0.0), "kx", r"estimated error 1\.67 %, limit 1 %"),
+            ("no information", (2.0, 0.0), "a", "do not depend on it.*limit 1 %", ["a"]),
+            ("too short", (0.3, 0.0), "kx", r"estimated error 1\.67 %, limit 1 %", ["kx", "a"]),
         )
-        for name, move, factor, reason in cases:
+        for name, move, factor, reason, undetermined in cases:
             with self.subTest(name), tempfile.TemporaryDirectory() as td:
                 src = Path(td) / "runs.json"
                 src.write_text(json.dumps(self._measured([self._drive(move)], 1.02, 1.0)))
                 stdout, stderr = io.StringIO(), io.StringIO()
                 with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
                     self.assertEqual(umbmark.main([str(src)]), 0)
-                self.assertIsNone(json.loads(stdout.getvalue())[factor])
+                result = json.loads(stdout.getvalue())
+                self.assertEqual([f for f in ("kx", "a") if result[f] is None], undetermined)
+                noted = [line.split()[0] for line in stderr.getvalue().splitlines()]
+                self.assertEqual(noted, undetermined)
                 self.assertRegex(stderr.getvalue(), rf"(?m)^{factor} is not determined.*{reason}")
 
     def test_cli_reports_bad_input_on_one_line_with_exit_code_1(self):
