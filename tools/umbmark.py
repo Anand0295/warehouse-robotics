@@ -35,7 +35,8 @@ a reported factor can be a little above the limit.
 - A straight run together with a turning run or a square determines both.
 - Kx and A can also change the final poses in the same way. Then only the
   worse one is dropped. The other one is correct only as far as the
-  dropped factor really is 1.0, so add a run that separates them.
+  dropped factor really is 1.0, so add a run that separates them. The
+  tool prints a note if this matters (COUPLING_LIMIT).
 - Ky (lateral scale) is only observable when lateral encoder increments
   are non-zero (omnidirectional/steered platforms). For a pure
   differential drive all lateral increments are ~0, so Ky is fixed at
@@ -47,6 +48,8 @@ a reported factor can be a little above the limit.
 ``kx_error``, ``ky_error`` and ``a_error`` are these estimated errors
 (1 sigma, 0.01 = 1 %), and ``error_limit`` is the limit. An error is null
 if the final poses do not depend on the factor, or if Ky is not fitted.
+``coupling`` says how much the reported one of Kx and A changes per unit
+of error in the dropped one. It is null if both or neither are reported.
 
 Input format (JSON)::
 
@@ -83,7 +86,7 @@ from pathlib import Path
 # Encoder increments up to this size (metres or radians) count as no movement.
 MIN_INCREMENT = 1e-9
 
-# [EST] These three values are engineering estimates, not measured on a robot.
+# [EST] These four values are engineering estimates, not measured on a robot.
 # Assumed error (1 sigma) of a measured final position, per axis, in metres.
 POSITION_ERROR_M = 0.005
 # A factor with a larger estimated error than this is not determined (0.01 = 1 %).
@@ -91,10 +94,16 @@ MAX_FACTOR_ERROR = 0.01
 # The check after the fit allows this multiple of the limit, so that measuring
 # noise does not decide about a path that is just below it.
 RECHECK_MARGIN = 2.0
+# A note is printed if an error in the dropped factor changes the reported one by
+# more than this part of it (0.1: an error of 1 % changes it by more than 0.1 %).
+COUPLING_LIMIT = 0.1
 
 # Heading errors are weighted by this lever arm, so that they are commensurate
 # with position errors in metres. POSITION_ERROR_M is then about 1 degree.
 HEADING_LEVER_M = 0.3
+
+# Columns of the numeric Jacobian smaller than this are rounding noise.
+JACOBIAN_NOISE = 1e-6
 
 # The factors in the order of the parameter list.
 FACTORS = ("kx", "ky", "a")
@@ -158,14 +167,8 @@ def _dot(u: list[float], v: list[float]) -> float:
     return sum(a * b for a, b in zip(u, v))
 
 
-def factor_error(column: list[float], others: list[list[float]]) -> float:
-    """Standard error of a factor that is fitted together with the others.
-
-    Only the part of its column that the other columns cannot imitate
-    counts. The error is infinite if nothing is left of it.
-    """
-    # Smaller than this is rounding noise of the numeric Jacobian.
-    noise = 1e-6
+def _remove_span(column: list[float], others: list[list[float]]) -> list[float]:
+    """Return the part of a column that the other columns cannot imitate."""
 
     def remove(vector: list[float], basis: list[list[float]]) -> list[float]:
         for unit in basis:
@@ -177,11 +180,19 @@ def factor_error(column: list[float], others: list[list[float]]) -> float:
     for other in others:
         rest = remove(other, basis)
         size = math.sqrt(_dot(rest, rest))
-        if size > noise:
+        if size > JACOBIAN_NOISE:
             basis.append([v / size for v in rest])
-    rest = remove(column, basis)
+    return remove(column, basis)
+
+
+def factor_error(column: list[float], others: list[list[float]]) -> float:
+    """Standard error of a factor that is fitted together with the others.
+
+    It is infinite if the other columns can imitate the whole column.
+    """
+    rest = _remove_span(column, others)
     size = math.sqrt(_dot(rest, rest))
-    return POSITION_ERROR_M / size if size > noise else math.inf
+    return POSITION_ERROR_M / size if size > JACOBIAN_NOISE else math.inf
 
 
 def drop_undetermined(
@@ -234,6 +245,20 @@ def fit(runs: list[dict], free: list[int], iters: int) -> list[float]:
     return p
 
 
+def dropped_coupling(params: list[float], runs: list[dict], free: list[int]) -> float | None:
+    """Change of the reported one of Kx and A per unit of error in the dropped one.
+
+    None if both or neither are reported.
+    """
+    if (KX in free) == (A in free):
+        return None
+    kept, dropped = (KX, A) if KX in free else (A, KX)
+    others = [j for j in free if j != kept]
+    kept_column, dropped_column, *rest = jacobian(params, runs, [kept, dropped, *others])
+    own = _remove_span(kept_column, rest)
+    return _dot(own, dropped_column) / _dot(own, own)
+
+
 def solve(runs: list[dict], estimate_ky: bool, iters: int = 50) -> dict:
     """Fit the factors that the runs determine, minimising pose residuals."""
     errors = [math.inf] * len(FACTORS)
@@ -254,18 +279,19 @@ def solve(runs: list[dict], estimate_ky: bool, iters: int = 50) -> dict:
         result[f"{name}_observable"] = j in free
         result[f"{name}_error"] = None if math.isinf(errors[j]) else errors[j]
     result["error_limit"] = MAX_FACTOR_ERROR
+    result["coupling"] = dropped_coupling(p, runs, free)
     r = residuals(p, runs)
     result["rms_residual_m"] = math.sqrt(_dot(r, r) / max(len(r), 1))
     result["runs_used"] = len(runs)
     return result
 
 
-def undetermined_notes(result: dict) -> list[str]:
-    """One line for the user per factor that the runs do not determine.
+def notes(result: dict) -> list[str]:
+    """One line for the user per factor that is not determined or depends on a dropped one.
 
     Ky is left out: it is not expected on a differential drive.
     """
-    notes = []
+    lines = []
     for name, advice in (
         ("kx", "add a straight run, for example 2 m"),
         ("a", "add a turning run, for example 3 rad on the spot"),
@@ -278,8 +304,15 @@ def undetermined_notes(result: dict) -> list[str]:
         else:
             reason = f"estimated error {100 * error:.3g} %"
         limit = f"limit {100 * MAX_FACTOR_ERROR:g} %"
-        notes.append(f"{name} is not determined by these runs ({reason}, {limit}); {advice}")
-    return notes
+        lines.append(f"{name} is not determined by these runs ({reason}, {limit}); {advice}")
+    coupling = result["coupling"]
+    if coupling is not None and abs(coupling) > COUPLING_LIMIT:
+        kept, dropped = ("kx", "a") if result["kx_observable"] else ("a", "kx")
+        lines.append(
+            f"{kept} is only correct if {dropped} is 1.0 (an error of 1 % in {dropped} "
+            f"changes {kept} by about {abs(coupling):.2g} %); adding that run separates them"
+        )
+    return lines
 
 
 def solve_linear(A: list[list[float]], b: list[float]) -> list[float] | None:
@@ -381,7 +414,7 @@ def main(argv: list[str]) -> int:
         text = json.dumps(result, indent=2, allow_nan=False)
     except (OSError, ValueError, OverflowError) as exc:
         raise SystemExit(f"error: {exc}") from exc
-    for note in undetermined_notes(result):
+    for note in notes(result):
         print(note, file=sys.stderr)
     if args.out:
         args.out.write_text(text + "\n")
