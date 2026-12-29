@@ -215,6 +215,36 @@ class FleetOptimizerTests(unittest.TestCase):
         )
         self.assertGreater(policy.score(boosted), policy.score(base))
 
+        for w, expected_best in ((0.0, "far"), (0.08, "near")):
+            near = CandidateContext(
+                robot_id="near",
+                eta_to_pickup_s=10.0,
+                trip_duration_s=20.0,
+                battery=0.80,
+                min_battery=0.25,
+                workload=3,
+                zone_congestion=0.0,
+                payload_kg=0.0,
+                payload_capacity_kg=50.0,
+                priority=3,
+                w_priority_bonus=w,
+            )
+            far = CandidateContext(
+                robot_id="far",
+                eta_to_pickup_s=15.0,
+                trip_duration_s=20.0,
+                battery=0.80,
+                min_battery=0.25,
+                workload=0,
+                zone_congestion=0.0,
+                payload_kg=0.0,
+                payload_capacity_kg=50.0,
+                priority=3,
+                w_priority_bonus=w,
+            )
+            chosen = min((near, far), key=policy.score).robot_id
+            self.assertEqual(chosen, expected_best)
+
 
 if __name__ == "__main__":
     unittest.main()
