@@ -19,9 +19,15 @@ from typing import Any, Iterable
 from .congestion_predictor import load_intelligence_yaml
 from .dispatch import RobotState
 from .facility_model import FacilityMap
+from .fleet_optimizer import (
+    CANONICAL_STRATEGIES,
+    STRATEGY_ALIASES,
+    CandidateContext,
+    FleetOptimizationEngine,
+)
 from .pathfinding import aisle_label_for_node
 
-VALID_STRATEGIES = ("baseline_nearest", "weighted_intelligent")
+VALID_STRATEGIES = CANONICAL_STRATEGIES + tuple(STRATEGY_ALIASES.keys())
 
 
 @dataclass(frozen=True)
@@ -31,6 +37,7 @@ class AllocatorConfig:
     w_battery: float = 0.22
     w_workload: float = 0.18
     w_congestion: float = 0.14
+    w_payload: float = 0.08
     w_priority_bonus: float = 0.08
     min_battery: float = 0.25
     reassignment_cooldown_s: float = 2.0
@@ -48,6 +55,7 @@ def load_allocator_config() -> AllocatorConfig:
         w_battery=float(w.get("battery", 0.22)),
         w_workload=float(w.get("workload", 0.18)),
         w_congestion=float(w.get("congestion", 0.14)),
+        w_payload=float(w.get("payload", 0.08)),
         w_priority_bonus=float(w.get("priority_bonus", 0.08)),
         min_battery=float(raw.get("min_battery", 0.25)),
         reassignment_cooldown_s=float(raw.get("reassignment_cooldown_s", 2.0)),
@@ -81,9 +89,11 @@ class IntelligentTaskAllocator:
         self,
         facility: FacilityMap,
         config: AllocatorConfig | None = None,
+        optimizer: FleetOptimizationEngine | None = None,
     ) -> None:
         self.facility = facility
         self.config = config or load_allocator_config()
+        self.optimizer = optimizer or FleetOptimizationEngine()
         self._lock = threading.RLock()
         self._decisions: dict[str, AllocationDecision] = {}
         self._history: deque[AllocationDecision] = deque(maxlen=150)
@@ -102,6 +112,7 @@ class IntelligentTaskAllocator:
                 w_battery=self.config.w_battery,
                 w_workload=self.config.w_workload,
                 w_congestion=self.config.w_congestion,
+                w_payload=self.config.w_payload,
                 w_priority_bonus=self.config.w_priority_bonus,
                 min_battery=self.config.min_battery,
                 reassignment_cooldown_s=self.config.reassignment_cooldown_s,
@@ -115,6 +126,8 @@ class IntelligentTaskAllocator:
         pickup_node: str,
         dropoff_node: str,
         priority: int = 1,
+        payload_kg: float = 0.0,
+        deadline_slack_s: float | None = None,
         workloads: dict[str, int] | None = None,
         zone_congestion: dict[str, float] | None = None,
         unavailable_robots: Iterable[str] = (),
@@ -131,12 +144,13 @@ class IntelligentTaskAllocator:
         be = set(blocked_edges)
         pick_zone = aisle_label_for_node(pickup_node)
         zone_score = min(100.0, float(zc.get(pick_zone, 0.0)))
-        prio_bonus = max(0, min(3, int(priority))) * cfg.w_priority_bonus
 
         ranked: list[dict[str, Any]] = []
         for rid in sorted(robots):
             r = robots[rid]
             if rid in unavail or not r.available or r.battery < cfg.min_battery:
+                continue
+            if payload_kg > 0.0 and r.payload_capacity_kg < payload_kg:
                 continue
             if any((cap := r.capabilities.get(name)) is None or not cap.verified for name in required_capabilities):
                 continue
@@ -149,21 +163,26 @@ class IntelligentTaskAllocator:
             robot_zone = aisle_label_for_node(r.at_node)
             eff_cong = max(zone_score, min(100.0, float(zc.get(robot_zone, 0.0))))
 
-            if cfg.strategy == "baseline_nearest":
-                total_cost = leg1.duration
-            else:
-                dist_norm = min(2.0, leg1.duration / 30.0)
-                batt_headroom = max(0.0, min(1.0, (r.battery - cfg.min_battery) / max(0.1, 1.0 - cfg.min_battery)))
-                batt_norm = 1.0 - batt_headroom
-                load_norm = min(2.0, wl.get(rid, 0) / 4.0)
-                cong_norm = eff_cong / 100.0
-                total_cost = (
-                    cfg.w_distance * dist_norm
-                    + cfg.w_battery * batt_norm
-                    + cfg.w_workload * load_norm
-                    + cfg.w_congestion * cong_norm
-                    - prio_bonus
-                )
+            ctx = CandidateContext(
+                robot_id=rid,
+                eta_to_pickup_s=leg1.duration,
+                trip_duration_s=leg1.duration + leg2.duration,
+                battery=r.battery,
+                min_battery=cfg.min_battery,
+                payload_capacity_kg=r.payload_capacity_kg,
+                payload_kg=payload_kg,
+                workload=wl.get(rid, 0),
+                zone_congestion=eff_cong,
+                priority=priority,
+                deadline_slack_s=deadline_slack_s,
+                w_distance=cfg.w_distance,
+                w_battery=cfg.w_battery,
+                w_workload=cfg.w_workload,
+                w_congestion=cfg.w_congestion,
+                w_payload=cfg.w_payload,
+                w_priority_bonus=cfg.w_priority_bonus,
+            )
+            total_cost = self.optimizer.score(cfg.strategy, ctx)
             ranked.append(
                 {
                     "robot_id": rid,
@@ -171,6 +190,7 @@ class IntelligentTaskAllocator:
                     "eta_to_pickup_s": round(leg1.duration, 2),
                     "trip_duration_s": round(leg1.duration + leg2.duration, 2),
                     "battery_pct": round(r.battery * 100.0, 1),
+                    "payload_capacity_kg": round(r.payload_capacity_kg, 1),
                     "workload": wl.get(rid, 0),
                     "zone_congestion": round(eff_cong, 1),
                 }
@@ -187,6 +207,8 @@ class IntelligentTaskAllocator:
         dropoff_node: str,
         priority: int,
         sim_time: float,
+        payload_kg: float = 0.0,
+        deadline_slack_s: float | None = None,
         workloads: dict[str, int] | None = None,
         zone_congestion: dict[str, float] | None = None,
         unavailable_robots: Iterable[str] = (),
@@ -204,6 +226,8 @@ class IntelligentTaskAllocator:
                 pickup_node=pickup_node,
                 dropoff_node=dropoff_node,
                 priority=priority,
+                payload_kg=payload_kg,
+                deadline_slack_s=deadline_slack_s,
                 workloads=workloads,
                 zone_congestion=zone_congestion,
                 unavailable_robots=unavailable_robots,
@@ -213,13 +237,14 @@ class IntelligentTaskAllocator:
             if not ranked:
                 return None
             best = ranked[0]
-            if self.config.strategy == "baseline_nearest":
+            if self.optimizer.canonical_name(self.config.strategy) == "shortest_distance":
                 reason = f"Shortest ETA to {pickup_node} ({best['eta_to_pickup_s']:.1f}s)."
             else:
                 reason = (
-                    f"Best weighted score {best['score']:.3f} "
+                    f"Best {self.config.strategy} score {best['score']:.3f} "
                     f"(ETA {best['eta_to_pickup_s']:.1f}s, battery {best['battery_pct']:.0f}%, "
-                    f"workload {best['workload']}, zone congestion {best['zone_congestion']:.1f}, P{priority})."
+                    f"payload cap {best['payload_capacity_kg']:.0f}kg, workload {best['workload']}, "
+                    f"zone congestion {best['zone_congestion']:.1f}, P{priority})."
                 )
             dec = AllocationDecision(
                 order_id=order_id,

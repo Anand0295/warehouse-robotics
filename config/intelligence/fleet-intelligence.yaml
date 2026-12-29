@@ -26,6 +26,7 @@ task_allocator:
     battery: 0.22
     workload: 0.18
     congestion: 0.14
+    payload: 0.08
     priority_bonus: 0.08
   min_battery: 0.25
   battery_warning_threshold: 0.35
@@ -35,8 +36,9 @@ task_allocator:
 dynamic_routing:
   algorithm: congestion_astar
   reroute_severity: HIGH
-  reroute_cooldown_s: 4.0
+  reroute_cooldown_s: 3.0
   min_cost_improvement_ratio: 0.05
+  min_penalty_threshold: 0.8
   congestion_weight: 2.5
 
 assistant:

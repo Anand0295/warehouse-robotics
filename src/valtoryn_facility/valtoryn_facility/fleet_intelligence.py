@@ -60,7 +60,7 @@ class FleetIntelligence:
         now = self.twin.now()
         with self._lock:
             self._sample_step += 1
-            if self._sample_step % 8 != 1 and self._sample_step > 1:
+            if self._sample_step % 4 != 1 and self._sample_step > 1:
                 return
 
         robot_nodes = {rid: r.at_node for rid, r in coord.robots.items()}
@@ -112,6 +112,8 @@ class FleetIntelligence:
         pickup_node: str,
         dropoff_node: str,
         priority: int = 1,
+        payload_kg: float = 0.0,
+        deadline_s: float | None = None,
         sku: str | None = None,
         task_type: str = "move_pallet",
         strategy: str | None = None,
@@ -125,6 +127,7 @@ class FleetIntelligence:
         workloads = Counter(
             o.robot_id for o in coord.orders if o.state is OrderState.IN_PROGRESS and o.robot_id
         )
+        deadline_slack_s = (deadline_s - now) if deadline_s is not None else None
         dec = self.allocator.choose_robot(
             f"pre-{self.twin._task_seq + 1:04d}",
             coord.robots,
@@ -132,6 +135,8 @@ class FleetIntelligence:
             dropoff_node=dropoff_node,
             priority=priority,
             sim_time=now,
+            payload_kg=payload_kg,
+            deadline_slack_s=deadline_slack_s,
             workloads=dict(workloads),
             zone_congestion=self.predictor.predicted_zone_scores(),
             unavailable_robots=self._unavailable_robots(),

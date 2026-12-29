@@ -230,9 +230,16 @@ class CongestionPredictor:
             if high_active:
                 self._total_high_critical_s += dt
 
-            # 4. Per-edge EWMA forecast (excess contention beyond 1 robot per edge).
-            for eid in self.facility.edges:
-                raw_e = float(max(0, inflow_edge.get(eid, 0) - 1)) * 1.5
+            # 4. Per-edge EWMA forecast (inflow contention + zone congestion pressure).
+            for eid, edge in self.facility.edges.items():
+                z_u = aisle_label_for_node(edge.start_node)
+                z_v = aisle_label_for_node(edge.end_node)
+                z_press = max(
+                    self._zones[z_u].predicted_score if z_u in self._zones else 0.0,
+                    self._zones[z_v].predicted_score if z_v in self._zones else 0.0,
+                )
+                zone_edge_pen = max(0.0, (z_press - cfg.medium_threshold) / 25.0)
+                raw_e = float(max(0, inflow_edge.get(eid, 0) - 1)) * 1.5 + zone_edge_pen
                 prev_e = self._edge_ewma.get(eid, 0.0)
                 ewma_e = cfg.ewma_alpha * raw_e + (1.0 - cfg.ewma_alpha) * prev_e
                 self._edge_ewma[eid] = ewma_e
