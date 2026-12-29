@@ -126,6 +126,19 @@ class OptimizationSafetyGate:
         c = self.constraints
         violations: list[str] = []
 
+        if not candidate.data_complete:
+            violations.append("candidate_data_incomplete")
+        if all(
+            v is None
+            for v in (
+                candidate.throughput_per_hr,
+                candidate.energy_per_task_wh,
+                candidate.avg_cycle_time_s,
+                candidate.congestion_events,
+                candidate.min_battery_soc,
+            )
+        ):
+            violations.append("no_metrics_provided")
         if candidate.safety_violations > c.max_safety_violations:
             violations.append(
                 f"safety_violations={candidate.safety_violations} > {c.max_safety_violations}"
@@ -141,9 +154,22 @@ class OptimizationSafetyGate:
             violations.append(
                 f"min_battery_soc={candidate.min_battery_soc:.3f} < {c.min_battery_reserve_soc:.3f}"
             )
+        for field_name in (
+            "throughput_per_hr",
+            "energy_per_task_wh",
+            "avg_cycle_time_s",
+            "congestion_events",
+        ):
+            cand_val = getattr(candidate, field_name)
+            base_val = getattr(baseline, field_name)
+            if cand_val is not None and not math.isfinite(cand_val):
+                violations.append(f"{field_name}_non_finite")
+            elif base_val is not None and cand_val is None:
+                violations.append(f"{field_name}_missing")
         if (
             baseline.throughput_per_hr is not None
             and candidate.throughput_per_hr is not None
+            and math.isfinite(candidate.throughput_per_hr)
             and baseline.throughput_per_hr > 1e-6
         ):
             drop = (baseline.throughput_per_hr - candidate.throughput_per_hr) / baseline.throughput_per_hr * 100.0
@@ -152,6 +178,7 @@ class OptimizationSafetyGate:
         if (
             baseline.energy_per_task_wh is not None
             and candidate.energy_per_task_wh is not None
+            and math.isfinite(candidate.energy_per_task_wh)
             and baseline.energy_per_task_wh > 1e-6
         ):
             inc = (candidate.energy_per_task_wh - baseline.energy_per_task_wh) / baseline.energy_per_task_wh * 100.0
@@ -160,6 +187,7 @@ class OptimizationSafetyGate:
         if (
             baseline.avg_cycle_time_s is not None
             and candidate.avg_cycle_time_s is not None
+            and math.isfinite(candidate.avg_cycle_time_s)
             and baseline.avg_cycle_time_s > 1e-6
         ):
             inc = (candidate.avg_cycle_time_s - baseline.avg_cycle_time_s) / baseline.avg_cycle_time_s * 100.0
@@ -168,6 +196,7 @@ class OptimizationSafetyGate:
         if (
             baseline.congestion_events is not None
             and candidate.congestion_events is not None
+            and math.isfinite(candidate.congestion_events)
             and baseline.congestion_events > 1e-6
         ):
             inc = (candidate.congestion_events - baseline.congestion_events) / baseline.congestion_events * 100.0

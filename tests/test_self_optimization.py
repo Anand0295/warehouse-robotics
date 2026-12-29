@@ -100,6 +100,23 @@ class SelfOptimizationTests(unittest.TestCase):
         self.assertEqual(eng.active_strategy.strategy_id, "low_risk")
         self.assertIn("memory", eng.snapshot())
 
+    def test_safety_gate_rejects_empty_nan_and_incomplete_metrics(self) -> None:
+        gate = OptimizationSafetyGate()
+        base = OperationalMetrics(throughput_per_hr=100.0, energy_per_task_wh=200.0)
+        self.assertFalse(gate.check(OperationalMetrics(), base).allowed)
+        self.assertFalse(
+            gate.check(
+                OperationalMetrics(throughput_per_hr=float("nan"), energy_per_task_wh=190.0),
+                base,
+            ).allowed
+        )
+        self.assertFalse(
+            gate.check(
+                OperationalMetrics(throughput_per_hr=110.0, energy_per_task_wh=190.0, data_complete=False),
+                base,
+            ).allowed
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
