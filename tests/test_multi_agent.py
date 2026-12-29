@@ -73,6 +73,16 @@ class MultiAgentCoordinationTests(unittest.TestCase):
         plat.heartbeat("c_primary", 16.0)
         self.assertEqual(plat.agents["c_primary"].health, AgentHealth.HEALTHY)
         self.assertEqual(plat.agents["c_primary"].restarts, 1)
+        self.assertEqual(plat.primary_coordinator_id, "c_standby")
+
+        # Single coordinator goes offline (primary becomes None), then recovers.
+        plat_single = MultiAgentPlatform(heartbeat_timeout_s=10.0)
+        plat_single.register_agent("c_only", AgentRole.FLEET_COORDINATOR, priority=10, t=0.0)
+        plat_single.detect_failures(15.0)
+        self.assertIsNone(plat_single.primary_coordinator_id)
+        plat_single.heartbeat("c_only", 16.0)
+        self.assertEqual(plat_single.agents["c_only"].health, AgentHealth.HEALTHY)
+        self.assertEqual(plat_single.primary_coordinator_id, "c_only")
 
     def test_zone_transfer_capacity_and_safety_conflict_resolution(self) -> None:
         plat = MultiAgentPlatform()
