@@ -91,7 +91,10 @@ class EnergyRoutePlanner:
         cong = max(0.0, float((edge_congestion or {}).get(edge_id, 0.0)))
         cong_mult = 1.0 + self.congestion_energy_factor * min(4.0, cong)
         base = length * self.battery_config.energy_per_m_empty * factor
-        idle = (length / max(0.1, self.facility.effective_speed(edge))) * self.battery_config.idle_drain_per_s
+        eff_speed = self.facility.effective_speed(edge)
+        if eff_speed <= 0.0:
+            raise ValueError(f"lane {edge_id!r} has non-positive effective speed ({eff_speed})")
+        idle = (length / eff_speed) * self.battery_config.idle_drain_per_s
         return base * cong_mult + idle + self.node_transition_overhead_soc
 
     def _nearest_charger(
@@ -100,10 +103,11 @@ class EnergyRoutePlanner:
         charger_nodes: Iterable[str],
         blocked_nodes: set[str],
         blocked_edges: set[str],
+        edge_congestion: Mapping[str, float] | None = None,
     ) -> tuple[str | None, float]:
         best_node: str | None = None
         best_soc = 0.0
-        best_dist = math.inf
+        best_cost = math.inf
         for ch in charger_nodes:
             if ch not in self.facility.nodes:
                 continue
@@ -112,10 +116,16 @@ class EnergyRoutePlanner:
             )
             if path is None:
                 continue
-            if path.length < best_dist:
-                best_dist = path.length
+            ret_soc = sum(
+                self.estimate_edge_energy_soc(
+                    eid, carrying=False, payload_kg=0.0, edge_congestion=edge_congestion
+                )
+                for eid in path.edge_ids
+            )
+            if ret_soc < best_cost:
+                best_cost = ret_soc
                 best_node = ch
-                best_soc = path.length * self.battery_config.energy_per_m_empty
+                best_soc = ret_soc
         return best_node, best_soc
 
     def _evaluate_route(
@@ -152,13 +162,19 @@ class EnergyRoutePlanner:
         )
         cong_sum = sum(max(0.0, float((edge_congestion or {}).get(eid, 0.0))) for eid in route.edge_ids)
         end_node = route.node_ids[-1]
-        ch_node, ch_soc = self._nearest_charger(end_node, charger_nodes, blocked_nodes, blocked_edges)
-        reachable = True
-        if current_soc is not None:
+        chargers = tuple(charger_nodes)
+        ch_node, ch_soc = self._nearest_charger(
+            end_node, chargers, blocked_nodes, blocked_edges, edge_congestion=edge_congestion
+        )
+        if chargers and ch_node is None:
+            reachable = False
+        elif current_soc is not None:
             if not math.isfinite(current_soc):
                 reachable = False
             else:
                 reachable = current_soc >= (energy_soc + ch_soc + self.battery_config.emergency_reserve)
+        else:
+            reachable = True
         return EnergyRouteResult(
             route=route,
             energy_soc=energy_soc,
@@ -186,9 +202,14 @@ class EnergyRoutePlanner:
         blocked_edges: Iterable[str] = (),
     ) -> EnergyRouteResult:
         """Dijkstra minimizing deterministic energy cost (load + congestion + turns)."""
-        bn = set(blocked_nodes)
+        bn = set(blocked_nodes) | self.facility.routing_blocked_nodes()
         be = set(blocked_edges)
-        if start not in self.facility.nodes or goal not in self.facility.nodes:
+        if (
+            start not in self.facility.nodes
+            or goal not in self.facility.nodes
+            or start in bn
+            or goal in bn
+        ):
             return self._evaluate_route(
                 None,
                 carrying=carrying,
@@ -224,7 +245,7 @@ class EnergyRoutePlanner:
             if node == goal:
                 length = sum(self.facility.edge_length(self.facility.edges[e]) for e in path_edges)
                 dur = sum(
-                    self.facility.edge_length(self.facility.edges[e]) / max(0.1, self.facility.effective_speed(self.facility.edges[e]))
+                    self.facility.edge_length(self.facility.edges[e]) / self.facility.effective_speed(self.facility.edges[e])
                     for e in path_edges
                 )
                 found = Route(path_nodes, path_edges, length, dur)
@@ -239,6 +260,8 @@ class EnergyRoutePlanner:
                 if edge.id in be or nxt in bn:
                     continue
                 if not self.facility.is_traversable(edge):
+                    continue
+                if self.facility.effective_speed(edge) <= 0.0:
                     continue
                 step = self.estimate_edge_energy_soc(
                     edge.id, carrying=carrying, payload_kg=payload_kg, edge_congestion=edge_congestion
@@ -276,6 +299,7 @@ class EnergyRoutePlanner:
         """Compare shortest-path baseline against energy-aware Dijkstra."""
         bn = set(blocked_nodes)
         be = set(blocked_edges)
+        chargers = tuple(charger_nodes)
         shortest = self.facility.shortest_path(start, goal, blocked_nodes=bn, blocked_edges=be)
         base_res = self._evaluate_route(
             shortest,
@@ -283,7 +307,7 @@ class EnergyRoutePlanner:
             payload_kg=payload_kg,
             edge_congestion=edge_congestion,
             current_soc=current_soc,
-            charger_nodes=charger_nodes,
+            charger_nodes=chargers,
             blocked_nodes=bn,
             blocked_edges=be,
             algorithm="shortest_path_baseline",
@@ -294,7 +318,7 @@ class EnergyRoutePlanner:
             carrying=carrying,
             payload_kg=payload_kg,
             current_soc=current_soc,
-            charger_nodes=charger_nodes,
+            charger_nodes=chargers,
             edge_congestion=edge_congestion,
             blocked_nodes=bn,
             blocked_edges=be,
@@ -314,3 +338,26 @@ class EnergyRoutePlanner:
             "energy_savings_pct": savings_pct,
             "route_changed": base_res.to_dict()["node_ids"] != opt_res.to_dict()["node_ids"],
         }
+
+
+def compare_coordinator_energy_route(
+    coordinator: Any,
+    start: str,
+    goal: str,
+    *,
+    carrying: bool = False,
+    payload_kg: float = 0.0,
+    current_soc: float | None = None,
+    edge_congestion: Mapping[str, float] | None = None,
+) -> dict[str, Any]:
+    """Compare shortest-path vs energy-aware route using live coordinator topology."""
+    planner = EnergyRoutePlanner(coordinator.facility, coordinator.battery_config)
+    return planner.compare_routes(
+        start,
+        goal,
+        carrying=carrying,
+        payload_kg=payload_kg,
+        current_soc=current_soc,
+        charger_nodes=coordinator.charging_scheduler.healthy_charger_nodes(),
+        edge_congestion=edge_congestion,
+    )

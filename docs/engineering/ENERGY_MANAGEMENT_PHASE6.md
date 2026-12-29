@@ -6,7 +6,12 @@
 
 Phase 6 extends the repository's existing battery and charging foundation (`battery_energy.py`, `charging_scheduler.py`, `coordinator_charging.py`, `charging_service.py`) into a complete intelligent energy management and autonomous charging optimization layer without duplicating existing telemetry or bypassing coordinator safety/reservation invariants.
 
-In deterministic multi-robot simulation on `warehouse_ai2.yaml` (`seed=42`, 4 AMRs, 2 charging bays, 12 orders), enabling Phase 6 energy-aware dispatch with `urgency` queue scheduling increased completed orders from **6/12 (`baseline_fcfs`)** to **10/12 (+66.7%)**, reduced idle time from **1606.5 s** to **919.5 s (-42.8%)**, lowered average charging queue wait from **5.29 s** (with `fcfs` queue policy) to **3.61 s (-31.8%)**, achieved **0** low-battery mid-task interruptions, and maintained **100.0%** final fleet availability.
+In deterministic multi-robot simulation on `warehouse_ai2.yaml` (`python tools/benchmark_energy.py --seed 42`, 4 AMRs, 2 charging bays, 12 orders): `[FACT]`
+- Completed orders increased from `6/12` (`baseline_fcfs`) to `10/12` (`energy_aware_urgency`): `(10 - 6) / 6 = +66.7%`. `[CALC]`
+- Charging queue wait dropped from `5.29 s` (`energy_aware_fcfs`) to `3.61 s` (`energy_aware_urgency`): `(3.61 - 5.29) / 5.29 = -31.8%`. `[CALC]`
+- Low-battery mid-task interruptions: `0` `[FACT]`; final fleet availability: `100.0%` `[FACT]`.
+
+*(Note: original idle-time and preloaded-order completion-time deltas were updated when `tools/benchmark_energy.py` was hardened to use `t=0.0` submission times and include open task/charging intervals.)*
 
 ## Repository Audit
 

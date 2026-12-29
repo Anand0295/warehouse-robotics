@@ -16,7 +16,6 @@ from .battery_energy import (
 )
 from .coordinator_models import ChargeTask, OrderState, RobotHold
 from .energy_optimizer import compute_fleet_energy_analytics
-from .energy_router import EnergyRoutePlanner
 
 if TYPE_CHECKING:
     from .coordinator_core import FleetCoordinatorBase as _Host
@@ -373,14 +372,14 @@ class ChargingMixin(_Host):
                             emergency.append(rid)
 
         dispatched: list[str] = []
-        for entry in self.charging_scheduler.all_queued():
+        for entry in self.charging_scheduler.all_queued(now=now):
             waiting = self.robots.get(entry.robot_id)
             if waiting is None or (
                 waiting.battery >= self.charge_threshold
                 and entry.robot_id not in self._energy_blocked_robots
             ):
                 self.charging_scheduler.dequeue_robot(entry.robot_id)
-        queued = self.charging_scheduler.all_queued()
+        queued = self.charging_scheduler.all_queued(now=now)
         seen: set[str] = set()
         for entry in queued:
             seen.add(entry.robot_id)
@@ -442,12 +441,24 @@ class ChargingMixin(_Host):
                 })
         st_snap = self.charging_scheduler.snapshot()
         completed_orders = sum(1 for o in self.orders if o.state is OrderState.COMPLETED)
-        total_charge_s = sum(self._robot_charging_s.values())
+        active_charge_s = sum(
+            max(0.0, ts - task.docked_at)
+            for task in self.charge_tasks.values()
+            if task.docked and task.docked_at is not None
+        )
+        total_charge_s = sum(self._robot_charging_s.values()) + active_charge_s
+        origin = getattr(self, "_started_at", None)
+        if origin is None:
+            origin = min((o.created_at for o in self.orders), default=0.0)
+            active_starts = [t.started_at for t in self.charge_tasks.values()]
+            if active_starts:
+                origin = min(origin, min(active_starts))
+        window_s = max(0.0, ts - origin)
         energy_analytics = compute_fleet_energy_analytics(
             robots_view=robots_view,
             stations_view=st_snap["stations"],
             orders_completed=completed_orders,
-            sim_time_s=ts,
+            sim_time_s=window_s,
             total_charging_time_s=total_charge_s,
             queue_wait_times_s=self.charging_scheduler.queue_wait_times_s,
             telemetry_source="SIMULATED",
@@ -469,25 +480,3 @@ class ChargingMixin(_Host):
             "alerts": alerts,
             "events": st_snap["events"],
         }
-
-    def compare_energy_route(
-        self,
-        start: str,
-        goal: str,
-        *,
-        carrying: bool = False,
-        payload_kg: float = 0.0,
-        current_soc: float | None = None,
-        edge_congestion: dict[str, float] | None = None,
-    ) -> dict[str, Any]:
-        """Compare shortest-path vs energy-aware route using live charger topology."""
-        planner = EnergyRoutePlanner(self.facility, self.battery_config)
-        return planner.compare_routes(
-            start,
-            goal,
-            carrying=carrying,
-            payload_kg=payload_kg,
-            current_soc=current_soc,
-            charger_nodes=self.charging_scheduler.healthy_charger_nodes(),
-            edge_congestion=edge_congestion,
-        )

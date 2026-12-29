@@ -175,8 +175,11 @@ class ChargingDecisionEngine:
         self._last_decision_t: dict[str, float] = {}
         self.history: list[dict[str, Any]] = []
 
-    def _record(self, t: float, decision: ChargingDecision) -> ChargingDecision:
-        self._last_decision_t[decision.robot_id] = float(t)
+    def _record(
+        self, t: float, decision: ChargingDecision, *, reset_cooldown: bool = True
+    ) -> ChargingDecision:
+        if reset_cooldown:
+            self._last_decision_t[decision.robot_id] = float(t)
         self.history.append({"t": round(float(t), 2), **decision.to_dict()})
         if len(self.history) > 200:
             del self.history[:-200]
@@ -329,6 +332,7 @@ class ChargingDecisionEngine:
                     reason="deferred by decision cooldown hysteresis",
                     factors={**factors, "cooldown_remaining_s": round(pol.decision_cooldown_s - (t - last_t), 2)},
                 ),
+                reset_cooldown=False,
             )
 
         # 4. If robot is finishing a safe active task, defer until task completes.

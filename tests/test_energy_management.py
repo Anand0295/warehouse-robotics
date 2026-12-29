@@ -24,7 +24,7 @@ from valtoryn_facility.energy_optimizer import (
     compute_fleet_energy_analytics,
     optimize_charging_distribution,
 )
-from valtoryn_facility.energy_router import EnergyRoutePlanner
+from valtoryn_facility.energy_router import EnergyRoutePlanner, compare_coordinator_energy_route
 from valtoryn_facility.facility_model import load_facility
 from valtoryn_facility.fleet_optimizer import CandidateContext, FleetOptimizationEngine
 from valtoryn_tooling.run_fleet_sim import MOVE_CAPABILITIES
@@ -222,8 +222,46 @@ class EnergyManagementUnitTests(unittest.TestCase):
         self.assertEqual(snap["energy_analytics"]["telemetry_source"], "SIMULATED")
         picks = [n for n in sorted(self.facility.nodes) if n.startswith("pick_")]
         drops = [n for n in sorted(self.facility.nodes) if n.startswith("drop_")]
-        cmp_res = coord.compare_energy_route(picks[0], drops[0], carrying=True, current_soc=0.75)
+        cmp_res = compare_coordinator_energy_route(coord, picks[0], drops[0], carrying=True, current_soc=0.75)
         self.assertTrue(cmp_res["energy_aware"]["found"])
+
+    def test_review_regression_guards(self) -> None:
+        # 1. Compatible robots & max_capacity survive serialization round-trip.
+        sched = ChargingScheduler(self.facility, config=ChargingSchedulerConfig(max_stations=1))
+        st = next(iter(sched.stations.values()))
+        st.compatible_robots = ("amr_02",)
+        st.max_capacity = 2
+        restored = ChargingScheduler(self.facility, config=ChargingSchedulerConfig(max_stations=1))
+        restored.load_dict(sched.to_dict())
+        rst = restored.stations[st.station_id]
+        self.assertEqual(rst.compatible_robots, ("amr_02",))
+        self.assertEqual(rst.max_capacity, 2)
+        self.assertIsNone(restored.select_station("amr_01", "pick_1", 0.20))
+
+        # 2. all_queued(now=...) uses current time for anti-starvation aging.
+        q_sched = ChargingScheduler(self.facility, config=ChargingSchedulerConfig(max_stations=1, starvation_age_s=60.0))
+        q_sched.enqueue_robot("old_r", 0.0, 0.28, priority=0)
+        q_sched.enqueue_robot("new_r", 10.0, 0.20, priority=2)
+        self.assertEqual(q_sched.all_queued(now=65.0)[0].robot_id, "old_r")
+
+        # 3. Cooldown deferral does not restart cooldown timer.
+        bcfg = BatteryConfig(low_threshold=0.30, critical_threshold=0.15, charge_resume=0.80, emergency_reserve=0.08)
+        pol = EnergyPolicyConfig(decision_cooldown_s=20.0)
+        eng = ChargingDecisionEngine(self.facility, bcfg, pol)
+        sts = [{"station_id": "c1", "distance_m": 5.0, "is_free": True, "queue_length": 0}]
+        self.assertEqual(eng.evaluate_robot("r1", "pick_1", 0.28, t=0.0, station_candidates=sts).action, ChargeAction.CHARGE_NOW)
+        self.assertEqual(eng.evaluate_robot("r1", "pick_1", 0.28, t=5.0, station_candidates=sts).action, ChargeAction.DEFER)
+        self.assertEqual(eng.evaluate_robot("r1", "pick_1", 0.28, t=25.0, station_candidates=sts).action, ChargeAction.CHARGE_NOW)
+
+        # 4. EnergyRoutePlanner accepts one-shot charger iterator and rejects blocked start / unreachable charger.
+        planner = EnergyRoutePlanner(self.facility, bcfg)
+        picks = [n for n in sorted(self.facility.nodes) if n.startswith("pick_")]
+        drops = [n for n in sorted(self.facility.nodes) if n.startswith("drop_")]
+        chargers = [a.parent_node for a in self.facility.assets_of_type("charging_station")]
+        cmp_iter = planner.compare_routes(picks[0], drops[0], charger_nodes=iter(chargers), current_soc=0.90)
+        self.assertEqual(cmp_iter["baseline"]["nearest_charger_node"], cmp_iter["energy_aware"]["nearest_charger_node"])
+        self.assertIsNone(planner.energy_aware_path(picks[0], drops[0], blocked_nodes=[picks[0]]).route)
+        self.assertFalse(planner.energy_aware_path(picks[0], drops[0], charger_nodes=["nonexistent_ch"], current_soc=1.0).reachable_within_reserve)
 
 
 if __name__ == "__main__":

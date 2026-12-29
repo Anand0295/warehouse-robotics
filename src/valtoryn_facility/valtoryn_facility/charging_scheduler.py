@@ -146,6 +146,8 @@ class ChargingStation:
             "queue_length": len(self.queue),
             "sessions_completed": self.sessions_completed,
             "energy_delivered_soc": round(self.energy_delivered_soc, 4),
+            "compatible_robots": list(self.compatible_robots),
+            "max_capacity": self.max_capacity,
         }
 
     @classmethod
@@ -165,6 +167,8 @@ class ChargingStation:
             queue=[QueueEntry.from_dict(q) for q in (data.get("queue") or [])],
             sessions_completed=int(data.get("sessions_completed", 0)),
             energy_delivered_soc=float(data.get("energy_delivered_soc", 0.0)),
+            compatible_robots=tuple(str(r) for r in (data.get("compatible_robots") or ())),
+            max_capacity=int(data.get("max_capacity", 1)),
         )
 
 
@@ -481,11 +485,11 @@ class ChargingScheduler:
         for st in self.stations.values():
             st.queue = [q for q in st.queue if q.robot_id != robot_id]
 
-    def all_queued(self) -> list[QueueEntry]:
+    def all_queued(self, now: float | None = None) -> list[QueueEntry]:
         items = list(self.waiting_queue)
         for st in self.stations.values():
             items.extend(st.queue)
-        self._sort_queue(items)
+        self._sort_queue(items, now=now)
         return items
 
     def set_station_failed(self, station_id: str, t: float, reason: str = "station fault") -> list[str]:

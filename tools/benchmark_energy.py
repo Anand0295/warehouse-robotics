@@ -95,7 +95,7 @@ def run_config(
                 dropoff_node=drops[d_idx],
                 priority=rng.choice((0, 0, 1, 2)),
             ),
-            t=float(i * 3),
+            t=0.0,
         )
 
     sim = FleetSimulator(coord, dt=0.5)
@@ -109,18 +109,23 @@ def run_config(
         if completed_orders
         else 0.0
     )
-    total_busy_s = sum(coord._robot_busy_s.values())
-    total_charge_s = sum(coord._robot_charging_s.values())
+    active_busy_s = sum(
+        max(0.0, sim.time - o.started_at)
+        for o in coord._active.values()
+        if o.started_at is not None
+    )
+    active_charge_s = sum(
+        max(0.0, sim.time - task.started_at)
+        for task in coord.charge_tasks.values()
+    )
+    total_busy_s = sum(coord._robot_busy_s.values()) + active_busy_s
+    total_charge_s = sum(coord._robot_charging_s.values()) + active_charge_s
     total_robot_s = max(1e-6, robots_n * max(1.0, sim.time))
     idle_time_s = max(0.0, total_robot_s - total_busy_s - total_charge_s)
     interruptions = sum(
         1 for o in coord.orders if any("LOW_BATTERY_EMERGENCY" in h for h in o.history)
     )
-    unnecessary = sum(
-        1
-        for ev in coord.charging_scheduler.events
-        if ev.get("kind") == "STATION_RESERVED" and "soc=" in str(ev.get("detail", ""))
-    )
+    unnecessary: int | None = None
 
     return {
         "config": label,
