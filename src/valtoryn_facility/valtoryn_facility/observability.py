@@ -9,6 +9,7 @@ from __future__ import annotations
 import enum
 import json
 import math
+import re
 import threading
 import time
 import uuid
@@ -85,37 +86,51 @@ class StructuredLogger:
 class MetricsRegistry:
     """Thread-safe counters, gauges, and latency summaries with Prometheus export."""
 
+    _NAME_RE = re.compile(r"^[a-zA-Z_:][a-zA-Z0-9_:]*$")
+
     def __init__(self, max_samples: int = 256) -> None:
         self._lock = threading.RLock()
         self._counters: dict[str, float] = {}
         self._gauges: dict[str, float] = {}
         self._histograms: dict[str, deque[float]] = {}
+        self._histogram_totals: dict[str, tuple[int, float]] = {}
         self._max_samples = max(1, int(max_samples))
 
+    def _validate_name(self, name: str) -> None:
+        if not isinstance(name, str) or not self._NAME_RE.match(name):
+            raise ValueError(f"invalid Prometheus metric name: {name!r}")
+
     def inc(self, name: str, value: float = 1.0) -> None:
+        self._validate_name(name)
         with self._lock:
             self._counters[name] = self._counters.get(name, 0.0) + float(value)
 
     def set_gauge(self, name: str, value: float) -> None:
+        self._validate_name(name)
         if not math.isfinite(value):
             return
         with self._lock:
             self._gauges[name] = float(value)
 
     def observe(self, name: str, value: float) -> None:
+        self._validate_name(name)
         if not math.isfinite(value):
             return
+        val = float(value)
         with self._lock:
             buf = self._histograms.setdefault(name, deque(maxlen=self._max_samples))
-            buf.append(float(value))
+            buf.append(val)
+            prev_count, prev_sum = self._histogram_totals.get(name, (0, 0.0))
+            self._histogram_totals[name] = (prev_count + 1, prev_sum + val)
 
-    def _summary(self, samples: deque[float]) -> dict[str, float]:
+    def _summary(self, samples: deque[float], total_count: int, total_sum: float) -> dict[str, float]:
         ordered = sorted(samples)
         n = len(ordered)
         p95_idx = min(n - 1, max(0, int(math.ceil(0.95 * n)) - 1))
         return {
-            "count": float(n),
-            "avg": round(sum(ordered) / n, 4),
+            "count": float(total_count),
+            "sum": round(total_sum, 4),
+            "avg": round(total_sum / total_count, 4),
             "min": round(ordered[0], 4),
             "max": round(ordered[-1], 4),
             "p95": round(ordered[p95_idx], 4),
@@ -126,7 +141,11 @@ class MetricsRegistry:
             return {
                 "counters": {k: round(v, 4) for k, v in sorted(self._counters.items())},
                 "gauges": {k: round(v, 4) for k, v in sorted(self._gauges.items())},
-                "latencies": {k: self._summary(v) for k, v in sorted(self._histograms.items()) if v},
+                "latencies": {
+                    k: self._summary(v, *self._histogram_totals[k])
+                    for k, v in sorted(self._histograms.items())
+                    if v
+                },
             }
 
     def prometheus_text(self) -> str:
@@ -141,6 +160,7 @@ class MetricsRegistry:
             lines.append(f"{k} {v}")
         for k, s in snap["latencies"].items():
             lines.append(f"# TYPE {k} summary")
+            lines.append(f"{k}_sum {s['sum']}")
             lines.append(f"{k}_count {int(s['count'])}")
             lines.append(f'{k}{{quantile="0.95"}} {s["p95"]}')
         return "\n".join(lines) + ("\n" if lines else "")
@@ -276,28 +296,45 @@ class CircuitBreaker:
     def __init__(self, *, failure_threshold: int = 3, recovery_timeout_s: float = 30.0) -> None:
         self.failure_threshold = max(1, int(failure_threshold))
         self.recovery_timeout_s = max(0.1, float(recovery_timeout_s))
+        self._lock = threading.Lock()
         self.state = CircuitState.CLOSED
         self.failures = 0
         self.opened_at: float | None = None
+        self._half_open_probe_in_flight = False
 
     def call(self, fn: Callable[[], T], *, now: float | None = None) -> T:
         ts = time.monotonic() if now is None else float(now)
-        if self.state == CircuitState.OPEN:
-            if self.opened_at is not None and (ts - self.opened_at) >= self.recovery_timeout_s:
-                self.state = CircuitState.HALF_OPEN
-            else:
-                raise RuntimeError("circuit breaker is OPEN")
+        is_probe = False
+        with self._lock:
+            if self.state == CircuitState.OPEN:
+                if self.opened_at is not None and (ts - self.opened_at) >= self.recovery_timeout_s:
+                    self.state = CircuitState.HALF_OPEN
+                    self._half_open_probe_in_flight = True
+                    is_probe = True
+                else:
+                    raise RuntimeError("circuit breaker is OPEN")
+            elif self.state == CircuitState.HALF_OPEN:
+                if self._half_open_probe_in_flight:
+                    raise RuntimeError("circuit breaker is HALF_OPEN")
+                self._half_open_probe_in_flight = True
+                is_probe = True
         try:
             result = fn()
         except Exception:
-            self.failures += 1
-            if self.failures >= self.failure_threshold:
-                self.state = CircuitState.OPEN
-                self.opened_at = ts
+            with self._lock:
+                self.failures += 1
+                if is_probe or self.failures >= self.failure_threshold:
+                    self.state = CircuitState.OPEN
+                    self.opened_at = ts
+                if is_probe:
+                    self._half_open_probe_in_flight = False
             raise
-        self.failures = 0
-        self.state = CircuitState.CLOSED
-        self.opened_at = None
+        with self._lock:
+            self.failures = 0
+            self.state = CircuitState.CLOSED
+            self.opened_at = None
+            if is_probe:
+                self._half_open_probe_in_flight = False
         return result
 
 

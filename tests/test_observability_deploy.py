@@ -86,6 +86,70 @@ class ObservabilityAndDeployTests(unittest.TestCase):
         res = validate_all()
         self.assertTrue(res["valid"], res["errors"])
 
+    def test_metrics_summary_totals_and_name_validation(self) -> None:
+        from valtoryn_facility.observability import MetricsRegistry
+
+        reg = MetricsRegistry(max_samples=5)
+        for i in range(1, 21):
+            reg.observe("task_latency_ms", float(i))
+        snap = reg.snapshot()["latencies"]["task_latency_ms"]
+        self.assertEqual(snap["count"], 20.0)
+        self.assertEqual(snap["sum"], 210.0)
+        prom = reg.prometheus_text()
+        self.assertIn("task_latency_ms_count 20", prom)
+        self.assertIn("task_latency_ms_sum 210.0", prom)
+
+        for bad in ("bad name", "1starts_with_digit", "a-b", ""):
+            with self.assertRaises(ValueError):
+                reg.inc(bad)
+            with self.assertRaises(ValueError):
+                reg.set_gauge(bad, 1.0)
+            with self.assertRaises(ValueError):
+                reg.observe(bad, 1.0)
+
+    def test_circuit_breaker_half_open_allows_single_probe_concurrently(self) -> None:
+        import threading
+
+        cb = CircuitBreaker(failure_threshold=1, recovery_timeout_s=1.0)
+        with self.assertRaises(ValueError):
+            cb.call(lambda: (_ for _ in ()).throw(ValueError("boom")), now=0.0)
+        self.assertEqual(cb.state, CircuitState.OPEN)
+
+        entered = threading.Event()
+        release = threading.Event()
+        results: list[str] = []
+        errors: list[str] = []
+        lock = threading.Lock()
+
+        def probe() -> str:
+            entered.set()
+            release.wait(timeout=2.0)
+            return "ok"
+
+        def worker(idx: int) -> None:
+            try:
+                res = cb.call(probe if idx == 0 else (lambda: "extra"), now=5.0)
+                with lock:
+                    results.append(res)
+            except RuntimeError as exc:
+                with lock:
+                    errors.append(str(exc))
+
+        t0 = threading.Thread(target=worker, args=(0,))
+        t0.start()
+        self.assertTrue(entered.wait(timeout=2.0))
+        others = [threading.Thread(target=worker, args=(i,)) for i in range(1, 5)]
+        for t in others:
+            t.start()
+        for t in others:
+            t.join(timeout=2.0)
+        release.set()
+        t0.join(timeout=2.0)
+
+        self.assertEqual(results, ["ok"])
+        self.assertEqual(len(errors), 4)
+        self.assertEqual(cb.state, CircuitState.CLOSED)
+
 
 if __name__ == "__main__":
     unittest.main()
