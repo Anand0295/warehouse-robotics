@@ -150,6 +150,23 @@ class ObservabilityAndDeployTests(unittest.TestCase):
         self.assertEqual(len(errors), 4)
         self.assertEqual(cb.state, CircuitState.CLOSED)
 
+    def test_metric_name_rejects_trailing_newline_and_probe_clears_on_keyboard_interrupt(self) -> None:
+        from valtoryn_facility.observability import MetricsRegistry
+
+        reg = MetricsRegistry()
+        with self.assertRaises(ValueError):
+            reg.inc("ok\n")
+
+        cb = CircuitBreaker(failure_threshold=1, recovery_timeout_s=1.0)
+        with self.assertRaises(ValueError):
+            cb.call(lambda: (_ for _ in ()).throw(ValueError("boom")), now=0.0)
+
+        with self.assertRaises(KeyboardInterrupt):
+            cb.call(lambda: (_ for _ in ()).throw(KeyboardInterrupt()), now=5.0)
+        self.assertFalse(cb._half_open_probe_in_flight)
+        self.assertEqual(cb.call(lambda: "recovered", now=10.0), "recovered")
+        self.assertEqual(cb.state, CircuitState.CLOSED)
+
 
 if __name__ == "__main__":
     unittest.main()

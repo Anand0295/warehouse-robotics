@@ -97,7 +97,7 @@ class MetricsRegistry:
         self._max_samples = max(1, int(max_samples))
 
     def _validate_name(self, name: str) -> None:
-        if not isinstance(name, str) or not self._NAME_RE.match(name):
+        if not isinstance(name, str) or not self._NAME_RE.fullmatch(name):
             raise ValueError(f"invalid Prometheus metric name: {name!r}")
 
     def inc(self, name: str, value: float = 1.0) -> None:
@@ -320,7 +320,7 @@ class CircuitBreaker:
                 is_probe = True
         try:
             result = fn()
-        except Exception:
+        except BaseException:
             with self._lock:
                 self.failures += 1
                 if is_probe or self.failures >= self.failure_threshold:
