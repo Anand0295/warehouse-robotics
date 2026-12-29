@@ -89,11 +89,17 @@ When `VALTORYN_REPLAY_DB` is set, `SessionReplayStore` creates a SQLite file in
 Retention pruning keeps at most `VALTORYN_MAX_SESSIONS` (default `50`) sessions
 per warehouse. Online consistent backups use `SessionReplayStore.backup_to(path)`.
 
+## Predictive What-If Simulation & Replay Enhancements
+
+- **Replay Deduplication & Event Capture (`replay_sessions.py`, `twin_platform.py`)**: `SessionReplayStore.record_frame` suppresses duplicate unchanged snapshots, `TwinPlatformHub` automatically records `TASK_ASSIGNED`, `TASK_COMPLETED`, `ROBOT_FAILURE`, and `CONGESTION_ALERT` events, and `SessionReplayStore.seek_frame(session_id, warehouse_id, target_t)` enables timeline seeking.
+- **Scenario Duplication (`scenario_builder.py`)**: `ScenarioBuilderStore.duplicate(scenario_id, new_name)` clones saved scenarios with predictive parameters (`scheduling_policy`, `traffic_policy`, `min_battery`, `duration_s`, `task_arrival_rate_per_min`).
+- **Predictive What-If Simulator (`predictive_simulator.py`)**: `run_what_if(WhatIfConfig)` and `compare_what_if(configs)` run deterministic, seeded experiments against the real coordinator and simulator, and `recommend_optimizations(result)` emits explainable configuration recommendations.
+
 ## Testing & Benchmarking
 
 ```powershell
 $env:PYTHONPATH = "$PWD\src\valtoryn_facility;$PWD\src\valtoryn_drive;$PWD\src\valtoryn_lifecycle;$PWD\src\valtoryn_safety"
-py -m unittest tests.test_digital_twin_platform
+py -m unittest tests.test_digital_twin_platform tests.test_digital_twin_predictive tests.test_digital_twin_analytics
 py tools/benchmark_twin_platform.py
 ```
 

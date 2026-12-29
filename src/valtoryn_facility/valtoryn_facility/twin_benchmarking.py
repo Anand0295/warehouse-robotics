@@ -21,6 +21,7 @@ from typing import Any
 from .coordinator import FleetCoordinator, Order
 from .dispatch import OrderRequest, RobotState
 from .facility_model import load_facility
+from .fleet_optimizer import CANONICAL_STRATEGIES, STRATEGY_ALIASES
 from .order_service import OrderService
 from .sim import LiveSimController
 from .twin_benchmark_analytics import (
@@ -33,7 +34,7 @@ from .twin_core import DEFAULT_ROBOT_CAPS
 ROOT = Path(__file__).resolve().parents[3]
 FACILITIES = ROOT / "facilities"
 
-ALLOCATION_ALGORITHMS = ("weighted_intelligent", "baseline_nearest")
+ALLOCATION_ALGORITHMS = tuple(STRATEGY_ALIASES.keys()) + CANONICAL_STRATEGIES
 ROUTING_ALGORITHMS = ("dijkstra", "congestion_astar")
 # Battery level below which an idle robot goes to charge. The coordinator gives no order to a
 # robot below 25 %, so "reactive_low" is just above that.

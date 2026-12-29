@@ -30,6 +30,7 @@ class SessionReplayStore:
         self._conn.row_factory = sqlite3.Row
         self._finalizer = weakref.finalize(self, self._conn.close)
         self._active_by_warehouse: dict[str, str] = {}
+        self._last_frame_digest: dict[str, str] = {}
         self._init_schema()
 
     def _init_schema(self) -> None:
@@ -170,6 +171,10 @@ class SessionReplayStore:
             "total_distance_m": an.get("total_distance_m", 0.0),
             "total_energy_wh": an.get("total_energy_wh", 0.0),
         }
+        r_json = json.dumps(robots)
+        o_json = json.dumps(orders)
+        a_json = json.dumps(compact_an)
+        digest = f"{r_json}|{o_json}|{a_json}"
         with self._lock:
             row = self._conn.execute(
                 "SELECT session_id FROM replay_sessions WHERE session_id=? AND warehouse_id=?",
@@ -177,13 +182,17 @@ class SessionReplayStore:
             ).fetchone()
             if row is None:
                 raise KeyError(f"unknown session {session_id!r} for warehouse {warehouse_id!r}")
+            # Skip duplicate snapshots when state has not changed since the last frame.
+            if self._last_frame_digest.get(session_id) == digest:
+                return
+            self._last_frame_digest[session_id] = digest
             self._conn.execute(
                 """
                 INSERT INTO replay_frames
                 (session_id, warehouse_id, sim_time, wall_time, robots_json, orders_json, analytics_json)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
-                (session_id, warehouse_id, round(sim_t, 3), wall, json.dumps(robots), json.dumps(orders), json.dumps(compact_an)),
+                (session_id, warehouse_id, round(sim_t, 3), wall, r_json, o_json, a_json),
             )
             self._conn.execute(
                 "UPDATE replay_sessions SET frame_count = frame_count + 1 WHERE session_id=?",
@@ -246,6 +255,48 @@ class SessionReplayStore:
                 (warehouse_id, clamped),
             ).fetchall()
             return [self.get_session_meta(r["session_id"], warehouse_id) for r in rows]
+
+    def seek_frame(self, session_id: str, warehouse_id: str, target_t: float) -> dict[str, Any]:
+        """Return the closest recorded frame at or before ``target_t`` for timeline seeking."""
+        meta = self.get_session_meta(session_id, warehouse_id)
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT sim_time, wall_time, robots_json, orders_json, analytics_json
+                FROM replay_frames
+                WHERE session_id=? AND warehouse_id=? AND sim_time <= ?
+                ORDER BY sim_time DESC LIMIT 1
+                """,
+                (session_id, warehouse_id, float(target_t)),
+            ).fetchone()
+            if row is None:
+                row = self._conn.execute(
+                    """
+                    SELECT sim_time, wall_time, robots_json, orders_json, analytics_json
+                    FROM replay_frames
+                    WHERE session_id=? AND warehouse_id=?
+                    ORDER BY sim_time ASC LIMIT 1
+                    """,
+                    (session_id, warehouse_id),
+                ).fetchone()
+        frame = (
+            {
+                "sim_time": row["sim_time"],
+                "wall_time": row["wall_time"],
+                "robots": json.loads(row["robots_json"]),
+                "orders": json.loads(row["orders_json"]),
+                "analytics": json.loads(row["analytics_json"]),
+            }
+            if row is not None
+            else None
+        )
+        return {
+            "session": meta,
+            "data_origin": "replayed",
+            "is_live": False,
+            "target_t": round(float(target_t), 3),
+            "frame": frame,
+        }
 
     def get_frames(
         self,
