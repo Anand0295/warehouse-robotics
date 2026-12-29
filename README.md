@@ -38,6 +38,7 @@ _2D control room (`/`). Same setup at 4x speed; the "SIMULATION" badge shows tha
 Python 3.10 or newer. This runs the fleet software and the web pages against the software simulator; it needs no ROS.
 
 ```bash
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 pip install --no-deps -e ./src/valtoryn_facility -e ./src/valtoryn_drive \
   -e ./src/valtoryn_lifecycle -e ./src/valtoryn_safety -e .
@@ -127,6 +128,10 @@ Robot geometry, drivetrain parameters, and component choices include estimates a
 ## Contributing
 
 Contributions are welcome: bug fixes, tests, measurements and hardware validation. You do not need a robot: most open work needs only Python and a laptop. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [roadmap](ROADMAP.md), which says where help is most useful. AI-assisted pull requests are welcome but must disclose the assistance; point your tool at [AGENTS.md](AGENTS.md). Questions go to [Discussions](https://github.com/valtoryn/warehouse-robotics/discussions) and are covered in [SUPPORT.md](SUPPORT.md).
+
+**New here?** Take a [good first issue](https://github.com/valtoryn/warehouse-robotics/labels/good%20first%20issue). We normally review a pull request within 12 hours, and within 24 hours when we are busy ([details](CONTRIBUTING.md#review-times)).
+
+<sub>In rare cases a first review can take up to 7 days.</sub>
 
 ## Ownership and license
 
