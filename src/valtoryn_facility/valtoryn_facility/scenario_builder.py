@@ -199,6 +199,11 @@ class ScenarioBuilderStore:
             "traffic_density": traffic_density,
             "order_count": order_count or len(tasks),
             "warehouse_id": warehouse_id,
+            "scheduling_policy": str(payload.get("scheduling_policy") or "multi_objective"),
+            "traffic_policy": str(payload.get("traffic_policy") or "deadlock_avoidance"),
+            "min_battery": max(0.10, min(0.60, _number(payload.get("min_battery", 0.25), "min_battery"))),
+            "duration_s": max(10.0, min(600.0, _number(payload.get("duration_s", 120.0), "duration_s"))),
+            "task_arrival_rate_per_min": max(0.5, min(60.0, _number(payload.get("task_arrival_rate_per_min", 6.0), "task_arrival_rate_per_min"))),
             "failure_injections": copy.deepcopy(failure_injections),
             "pickup_zones": _list_of(payload.get("pickup_zones", []), "pickup_zones", str).copy(),
             "delivery_zones": _list_of(payload.get("delivery_zones", []), "delivery_zones", str).copy(),
@@ -254,6 +259,15 @@ class ScenarioBuilderStore:
             if scenario_id not in self._saved:
                 raise KeyError(f"unknown custom scenario {scenario_id!r}")
             return copy.deepcopy(self._saved[scenario_id])
+
+    def duplicate(self, scenario_id: str, new_name: str | None = None) -> dict[str, Any]:
+        """Clone an existing saved scenario with a new ID and optional name."""
+        with self._lock:
+            base = self.get(scenario_id)
+            base.pop("id", None)
+            base.pop("updated_at", None)
+            base["name"] = (new_name or "").strip() or f"{base['name']} (Copy)"
+            return self.save(base)
 
     def delete(self, scenario_id: str) -> bool:
         with self._lock:
