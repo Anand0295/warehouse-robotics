@@ -108,6 +108,7 @@ class OrderOrchestrationTests(unittest.TestCase):
             allow_partial=True, partial_shortages=[{"sku": "SKU-999", "missing": 1}],
         )
         for tid in list(rec.tasks):
+            orch.assign_task("CO-P", tid, "amr_01", 10.0)
             orch.complete_task("CO-P", tid, 15.0)
         self.assertEqual(rec.status, "PARTIAL")
         self.assertTrue(rec.is_delayed(15.0))
@@ -116,6 +117,20 @@ class OrderOrchestrationTests(unittest.TestCase):
         orch.cancel_order("CO-C", 5.0, "customer request")
         self.assertEqual(rec2.status, "CANCELLED")
         self.assertTrue(all(t.status == "CANCELLED" for t in rec2.tasks.values()))
+        first_tid = next(iter(rec2.tasks))
+        with self.assertRaises(ValueError):
+            orch.assign_task("CO-C", first_tid, "amr_01", 6.0)
+        with self.assertRaises(ValueError):
+            orch.complete_task("CO-C", first_tid, 6.0)
+
+        rec3 = orch.register_order("CO-D", lines, workstation_node="drop_1", created_at=0.0)
+        tids = list(rec3.tasks)
+        with self.assertRaises(ValueError):
+            orch.complete_task("CO-D", tids[-1], 1.0)
+        orch.assign_task("CO-D", tids[0], "amr_01", 1.0)
+        orch.complete_task("CO-D", tids[0], 2.0)
+        with self.assertRaises(ValueError):
+            orch.assign_task("CO-D", tids[0], "amr_01", 3.0)
 
     def test_fulfillment_pipeline_exposes_orchestrator_snapshot(self) -> None:
         _service, _sim, twin = build_fulfillment_stack(robot_count=3)
