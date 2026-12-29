@@ -34,7 +34,7 @@ class MultiAgentCoordinationTests(unittest.TestCase):
         m_part = AgentMessage("m_part", "a1", "a2", "STATUS", timestamp=25.0, ttl_s=60.0)
         bus.publish(m_part, now=25.0)
         self.assertNotIn("m_part", received)
-        flushed = bus.heal_partition("a2")
+        flushed = bus.heal_partition("a2", now=26.0)
         self.assertEqual(flushed, 1)
         self.assertIn("m_part", received)
 

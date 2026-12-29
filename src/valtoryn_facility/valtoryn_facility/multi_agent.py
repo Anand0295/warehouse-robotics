@@ -93,7 +93,7 @@ class AgentMessageBus:
         with self._lock:
             self._partitioned.add(agent_id)
 
-    def heal_partition(self, agent_id: str, *, now: float | None = None) -> int:
+    def heal_partition(self, agent_id: str, *, now: float) -> int:
         """Heal a partitioned agent and flush non-expired queued retries targeting or sent by it."""
         with self._lock:
             self._partitioned.discard(agent_id)
@@ -101,7 +101,7 @@ class AgentMessageBus:
             flushed = 0
             while self._retry_queue:
                 msg, target_aid, attempts = self._retry_queue.popleft()
-                if now is not None and msg.is_expired(float(now)):
+                if msg.is_expired(float(now)):
                     self._stats["expired_dropped"] += 1
                     continue
                 if target_aid == agent_id or msg.sender == agent_id:
