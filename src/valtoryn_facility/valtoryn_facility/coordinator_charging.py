@@ -14,7 +14,9 @@ from .battery_energy import (
     EnergyEstimate,
     estimate_energy_for_route,
 )
-from .coordinator_models import ChargeTask, RobotHold
+from .coordinator_models import ChargeTask, OrderState, RobotHold
+from .energy_optimizer import compute_fleet_energy_analytics
+from .energy_router import EnergyRoutePlanner
 
 if TYPE_CHECKING:
     from .coordinator_core import FleetCoordinatorBase as _Host
@@ -439,6 +441,17 @@ class ChargingMixin(_Host):
                     "battery_pct": d["battery_pct"],
                 })
         st_snap = self.charging_scheduler.snapshot()
+        completed_orders = sum(1 for o in self.orders if o.state is OrderState.COMPLETED)
+        total_charge_s = sum(self._robot_charging_s.values())
+        energy_analytics = compute_fleet_energy_analytics(
+            robots_view=robots_view,
+            stations_view=st_snap["stations"],
+            orders_completed=completed_orders,
+            sim_time_s=ts,
+            total_charging_time_s=total_charge_s,
+            queue_wait_times_s=self.charging_scheduler.queue_wait_times_s,
+            telemetry_source="SIMULATED",
+        )
         return {
             "disclaimer": "Deterministic simulated battery/energy model; not certified BMS predictions.",
             "config": self.battery_config.to_dict(),
@@ -449,9 +462,32 @@ class ChargingMixin(_Host):
                 "charging_robots": len(self.charge_tasks),
                 "alert_count": len(alerts),
             },
+            "energy_analytics": energy_analytics,
             "robots": robots_view,
             "stations": st_snap["stations"],
             "waiting_queue": st_snap["waiting_queue"],
             "alerts": alerts,
             "events": st_snap["events"],
         }
+
+    def compare_energy_route(
+        self,
+        start: str,
+        goal: str,
+        *,
+        carrying: bool = False,
+        payload_kg: float = 0.0,
+        current_soc: float | None = None,
+        edge_congestion: dict[str, float] | None = None,
+    ) -> dict[str, Any]:
+        """Compare shortest-path vs energy-aware route using live charger topology."""
+        planner = EnergyRoutePlanner(self.facility, self.battery_config)
+        return planner.compare_routes(
+            start,
+            goal,
+            carrying=carrying,
+            payload_kg=payload_kg,
+            current_soc=current_soc,
+            charger_nodes=self.charging_scheduler.healthy_charger_nodes(),
+            edge_congestion=edge_congestion,
+        )
