@@ -147,10 +147,11 @@ class OrderOrchestrationTests(unittest.TestCase):
         self.assertEqual(fp.orchestrator_snapshot()["summary"]["total_orders"], 1)
 
     def test_partial_sets_completed_at_and_fulfilled_order_cannot_be_cancelled(self) -> None:
-        orch = OrderOrchestrator(seed=4)
-        lines = [OrderLine(sku="SKU-101", quantity=1)]
-        rec = orch.register_order("CO-PARTIAL", lines, workstation_node="drop_1", created_at=0.0, deadline_s=10.0)
-        rec.partial_shortages["SKU-101"] = 1
+        orch = OrderOrchestrator()
+        lines = [{"sku": "SKU-101", "quantity": 1}]
+        rec = orch.register_order("CO-PARTIAL", lines, workstation_node="drop_1", created_at=0.0)
+        rec.deadline_s = 10.0
+        rec.partial_shortages.append({"sku": "SKU-101", "shortage": 1})
         for tid in list(rec.tasks):
             orch.assign_task("CO-PARTIAL", tid, "amr_01", 1.0)
             orch.complete_task("CO-PARTIAL", tid, 2.0)
