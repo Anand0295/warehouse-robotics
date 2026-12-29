@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Reproducible Phase 6 energy management & autonomous charging benchmark.
+"""Reproducible intelligent energy management & autonomous charging benchmark.
 
 Compares the baseline charging/dispatch configuration (FCFS queue, energy checks
-disabled) against the Phase 6 energy-aware configuration and evaluates all five
+disabled) against the energy-aware configuration and evaluates all five
 charging queue scheduling policies under identical fixed seeds and scenarios.
 
 Outputs machine-readable JSON, CSV, and a readable Markdown summary containing
@@ -40,7 +40,7 @@ def run_config(
     orders_n: int = 12,
     max_seconds: float = 480.0,
 ) -> dict[str, Any]:
-    """Run one deterministic simulation scenario and collect all Phase 6 KPIs."""
+    """Run one deterministic simulation scenario and collect all energy KPIs."""
     rng = random.Random(seed)
     facility = load_facility(REPO / "facilities" / "warehouse_ai2.yaml")
     caps = {
@@ -147,7 +147,7 @@ def run_config(
 
 def _render_markdown(results: list[dict[str, Any]], seed: int) -> str:
     lines = [
-        "# Phase 6 Energy Management Benchmark Report",
+        "# Intelligent Energy Management Benchmark Report",
         "",
         f"Deterministic software simulation (`warehouse_ai2.yaml`, seed `{seed}`). "
         "Not physical hardware or BMS evidence.",

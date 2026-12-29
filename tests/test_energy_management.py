@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit, integration, and regression tests for Phase 6 intelligent energy management."""
+"""Unit, integration, and regression tests for intelligent energy management."""
 from __future__ import annotations
 
 import unittest
