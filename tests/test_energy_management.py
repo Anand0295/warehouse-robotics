@@ -263,6 +263,39 @@ class EnergyManagementUnitTests(unittest.TestCase):
         self.assertIsNone(planner.energy_aware_path(picks[0], drops[0], blocked_nodes=[picks[0]]).route)
         self.assertFalse(planner.energy_aware_path(picks[0], drops[0], charger_nodes=["nonexistent_ch"], current_soc=1.0).reachable_within_reserve)
 
+    def test_prefers_reachable_station_and_escalates_unreachable_return(self) -> None:
+        bcfg = BatteryConfig(
+            low_threshold=0.40,
+            critical_threshold=0.15,
+            charge_resume=0.80,
+            emergency_reserve=0.08,
+        )
+        eng = ChargingDecisionEngine(self.facility, bcfg, EnergyPolicyConfig())
+        unreachable_m = 0.50 / max(1e-6, bcfg.energy_per_m_empty)
+        dec = eng.evaluate_robot(
+            "r1",
+            "pick_1",
+            0.22,
+            t=0.0,
+            station_candidates=[
+                {"station_id": "near_busy", "distance_m": 3.0, "is_free": False, "queue_length": 1},
+                {"station_id": "far_free", "distance_m": unreachable_m, "is_free": True, "queue_length": 0},
+            ],
+        )
+        self.assertEqual(dec.recommended_station_id, "near_busy")
+
+        urgent = eng.evaluate_robot(
+            "r2",
+            "pick_1",
+            0.36,
+            t=1.0,
+            station_candidates=[
+                {"station_id": "far_only", "distance_m": unreachable_m, "is_free": True, "queue_length": 0},
+            ],
+        )
+        self.assertEqual(urgent.action, ChargeAction.CHARGE_URGENT)
+        self.assertTrue(urgent.urgent)
+
 
 if __name__ == "__main__":
     unittest.main()

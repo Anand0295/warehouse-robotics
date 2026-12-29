@@ -235,6 +235,9 @@ class ChargingDecisionEngine:
             ranked = sorted(
                 candidates,
                 key=lambda c: (
+                    0
+                    if max(0.0, float(c.get("distance_m", 0.0)) * cfg.energy_per_m_empty) <= soc
+                    else 1,
                     0 if c.get("is_free") else 1,
                     float(c.get("queue_length", 0)),
                     float(c.get("distance_m", 0.0)),
@@ -269,9 +272,11 @@ class ChargingDecisionEngine:
             "fleet_size": fleet_size,
         }
 
-        # 1. Critical or cannot finish active task + reach station + reserve.
-        if soc <= cfg.critical_threshold or (
-            has_active_task and soc < (remaining_task_energy_soc + best_return_soc + eff_reserve)
+        # 1. Critical, unreachable station, or cannot finish active task + reach station + reserve.
+        if (
+            soc <= cfg.critical_threshold
+            or (candidates and soc < best_return_soc + eff_reserve)
+            or (has_active_task and soc < (remaining_task_energy_soc + best_return_soc + eff_reserve))
         ):
             return self._record(
                 t,
