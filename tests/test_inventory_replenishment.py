@@ -111,6 +111,17 @@ class InventoryReplenishmentTests(unittest.TestCase):
         self.assertEqual(assigned.status, ReplenishmentStatus.IN_TRANSIT)
         self.assertEqual(self.eng.stock_buckets(t0.sku)["in_transit_qty"], t0.quantity)
 
+    def test_recommendations_do_not_block_subsequent_task_creation(self) -> None:
+        self.inv.items["SKU-101"].quantity = 1
+        rec_tasks = self.eng.evaluate_replenishment(t=1.0, create_tasks=False)
+        self.assertTrue(rec_tasks)
+        count_after_rec = len(self.eng.tasks)
+
+        created_tasks = self.eng.evaluate_replenishment(t=2.0, create_tasks=True)
+        self.assertTrue(created_tasks)
+        self.assertTrue(all(t.status == ReplenishmentStatus.QUEUED for t in created_tasks))
+        self.assertEqual(len(self.eng.tasks), count_after_rec)
+
 
 if __name__ == "__main__":
     unittest.main()

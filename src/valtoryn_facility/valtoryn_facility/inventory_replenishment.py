@@ -244,7 +244,7 @@ class ReplenishmentEngine:
         return any(
             t.sku == sku
             and t.task_kind == task_kind
-            and t.status in (ReplenishmentStatus.RECOMMENDED, ReplenishmentStatus.QUEUED, ReplenishmentStatus.IN_TRANSIT)
+            and t.status in (ReplenishmentStatus.QUEUED, ReplenishmentStatus.IN_TRANSIT)
             for t in self.tasks.values()
         )
 
@@ -312,6 +312,15 @@ class ReplenishmentEngine:
                     ),
                     history=[f"t={t:.1f}s: created {prio} replenishment for {qty}x {sku}"],
                 )
+                # Drop stale RECOMMENDED placeholders for this SKU so repeated previews/creation don't accumulate.
+                stale_ids = [
+                    tid for tid, existing in self.tasks.items()
+                    if existing.sku == sku
+                    and existing.task_kind == "REPLENISH"
+                    and existing.status == ReplenishmentStatus.RECOMMENDED
+                ]
+                for tid in stale_ids:
+                    del self.tasks[tid]
                 self.tasks[task.task_id] = task
                 if create_tasks:
                     self.in_transit_stock[sku] = self.in_transit_stock.get(sku, 0) + qty
