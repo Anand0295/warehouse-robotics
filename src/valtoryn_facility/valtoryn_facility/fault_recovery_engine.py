@@ -231,9 +231,9 @@ class AutonomousRecoveryEngine:
         robot_id: str,
         now: float,
         *,
-        health_ok: bool = True,
-        comms_ok: bool = True,
-        position_confirmed: bool = True,
+        health_ok: bool = False,
+        comms_ok: bool = False,
+        position_confirmed: bool = False,
         force: bool = False,
     ) -> dict[str, Any]:
         """Run one bounded recovery attempt for ``robot_id``."""

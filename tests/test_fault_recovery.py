@@ -118,6 +118,18 @@ class FaultRecoveryTests(unittest.TestCase):
             else:
                 self.assertEqual(res["outcome"]["status"], "recovered", res["scenario"])
 
+    def test_attempt_recovery_fails_closed_without_confirmations(self) -> None:
+        coord = self._make_coord()
+        detector = FaultDetector(FaultThresholds(debounce_samples=1))
+        engine = AutonomousRecoveryEngine(detector, RecoveryPolicy(max_attempts=3))
+        flt = detector.record_explicit_fault(
+            "amr_01", FaultCategory.COMMUNICATION_LOSS, FaultSeverity.CRITICAL, 10.0,
+            robot_state="AVAILABLE", detail="link lost", injected_at=9.0,
+        )
+        engine.handle_fault(coord, flt, 10.0)
+        res = engine.attempt_recovery(coord, "amr_01", 20.0)
+        self.assertEqual(res["status"], "failed_retrying")
+
 
 if __name__ == "__main__":
     unittest.main()
