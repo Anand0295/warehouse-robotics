@@ -274,7 +274,7 @@ class AutonomousRecoveryEngine:
             with self._lock:
                 self._set_state(wf, RecoveryState.HEALTH_VERIFICATION, now, "verifying health, comms, position")
 
-            if step_ok and health_ok and comms_ok:
+            if step_ok and health_ok and comms_ok and position_confirmed:
                 rec = coord.complete_robot_recovery(
                     robot_id,
                     now,
@@ -293,6 +293,8 @@ class AutonomousRecoveryEngine:
                     step_detail = "comms verification failed"
                 elif not health_ok:
                     step_detail = "health verification failed"
+                elif not position_confirmed:
+                    step_detail = "position confirmation failed"
         else:
             # Coordinator-level or non-robot recovery
             with self._lock:
