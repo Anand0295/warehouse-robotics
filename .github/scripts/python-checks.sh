@@ -106,6 +106,11 @@ check "Predictive fleet health benchmark (smoke, E1 sim)" \
   python tools/benchmark_health.py --samples 60 --orders 8 --output "$out/health_benchmark.json"
 check "Battery and charging scenario (E1 sim)" \
   python tools/benchmark_charging.py --output "$out/charging_benchmark.json"
+check "Phase 6 energy management benchmark (smoke, E1 sim)" \
+  python tools/benchmark_energy.py --quick \
+    --out-json "$out/energy_benchmark.json" \
+    --out-csv "$out/energy_benchmark.csv" \
+    --out-md "$out/energy_benchmark.md"
 check "Fleet intelligence benchmark (smoke, E1 sim)" \
   python tools/benchmark_intelligence.py --quick \
     --report "$out/intelligence_benchmark.json" \
