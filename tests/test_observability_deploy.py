@@ -93,12 +93,22 @@ class ObservabilityAndDeployTests(unittest.TestCase):
             "monkey": "bananas",
             "api_key": "secret-1",
             "apiKey": "secret-2",
+            "APIKey": "secret-3",
+            "APIToken": "secret-4",
+            "apikey": "secret-5",
+            "tokens": ["t1"],
+            "passwords": ["p1"],
             "request": {"token": "abc", "nested": [{"password": "pw", "label": "ok"}]},
         }
         snapshot = {
             "monkey": "bananas",
             "api_key": "secret-1",
             "apiKey": "secret-2",
+            "APIKey": "secret-3",
+            "APIToken": "secret-4",
+            "apikey": "secret-5",
+            "tokens": ["t1"],
+            "passwords": ["p1"],
             "request": {"token": "abc", "nested": [{"password": "pw", "label": "ok"}]},
         }
         logger = StructuredLogger()
@@ -108,6 +118,11 @@ class ObservabilityAndDeployTests(unittest.TestCase):
         self.assertEqual(redacted["monkey"], "bananas")
         self.assertEqual(redacted["api_key"], "[REDACTED]")
         self.assertEqual(redacted["apiKey"], "[REDACTED]")
+        self.assertEqual(redacted["APIKey"], "[REDACTED]")
+        self.assertEqual(redacted["APIToken"], "[REDACTED]")
+        self.assertEqual(redacted["apikey"], "[REDACTED]")
+        self.assertEqual(redacted["tokens"], "[REDACTED]")
+        self.assertEqual(redacted["passwords"], "[REDACTED]")
         self.assertEqual(redacted["request"]["token"], "[REDACTED]")
         self.assertEqual(redacted["request"]["nested"][0]["password"], "[REDACTED]")
         self.assertEqual(redacted["request"]["nested"][0]["label"], "ok")

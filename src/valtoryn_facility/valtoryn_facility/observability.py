@@ -21,8 +21,10 @@ from .deployment_config import APP_VERSION, evaluate_deployment
 
 T = TypeVar("T")
 
-_REDACTED_KEYS = frozenset({"token", "api_token", "secret", "password", "authorization", "key"})
-_KEY_SPLIT_RE = re.compile(r"[^a-zA-Z0-9]+|(?<=[a-z0-9])(?=[A-Z])")
+_REDACTED_KEYS = frozenset(
+    {"token", "tokens", "api_token", "apikey", "secret", "secrets", "password", "passwords", "authorization", "key"}
+)
+_KEY_SPLIT_RE = re.compile(r"[^a-zA-Z0-9]+|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 
 
 def _is_sensitive_key(name: str) -> bool:
