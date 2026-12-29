@@ -446,7 +446,7 @@ class OrderOrchestrator:
             if not validate_order_transition(rec.status, nxt):
                 raise ValueError(f"invalid order transition {rec.status} -> {nxt} for {order_id}")
             rec.status = nxt
-            if nxt in ("FULFILLED", "COMPLETED") and rec.completed_at is None:
+            if nxt in ("FULFILLED", "COMPLETED", "PARTIAL") and rec.completed_at is None:
                 rec.completed_at = float(t)
             rec.timeline.append({"t": round(t, 2), "event": f"STATUS_{nxt}", "detail": detail})
             return rec.status
@@ -500,6 +500,8 @@ class OrderOrchestrator:
     def cancel_order(self, order_id: str, t: float, reason: str = "operator cancel") -> OrchestratedOrderRecord:
         with self._lock:
             rec = self.orders[order_id]
+            if not validate_order_transition(rec.status, "CANCELLED"):
+                raise ValueError(f"cannot cancel {rec.status} order {order_id}")
             for task in rec.tasks.values():
                 if task.status not in ("COMPLETED", "FAILED"):
                     task.status = "CANCELLED"
