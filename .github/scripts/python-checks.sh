@@ -121,6 +121,11 @@ check "Inventory replenishment benchmark (smoke, E1 sim)" \
     --out-json "$out/inventory_benchmark.json" \
     --out-csv "$out/inventory_benchmark.csv" \
     --out-md "$out/inventory_benchmark.md"
+check "Autonomous self-optimization benchmark (smoke, E1 sim)" \
+  python tools/benchmark_self_optimization.py --quick \
+    --out-json "$out/self_opt_benchmark.json" \
+    --out-csv "$out/self_opt_benchmark.csv" \
+    --out-md "$out/self_opt_benchmark.md"
 check "Fleet intelligence benchmark (smoke, E1 sim)" \
   python tools/benchmark_intelligence.py --quick \
     --report "$out/intelligence_benchmark.json" \
