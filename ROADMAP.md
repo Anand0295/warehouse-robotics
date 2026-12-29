@@ -252,6 +252,20 @@ Use the system in one real warehouse under agreed conditions, learn from it, and
 
 No statement about certification without the report of a qualified outside party.
 
+## Research tools
+
+Many steps depend on information from outside: standards, papers, data sheets and security advisories. We plan to use [Exa](https://exa.ai), a web search service with an API, to find these sources and to notice when they change.
+
+| Exa product | What we want to use it for | Steps |
+|---|---|---|
+| [Search](https://exa.ai/docs/search/quickstart) | Find papers, standards, data sheets and advisories | 2.1, 3.5, 6.7, 7.1, 9.5 |
+| [Contents](https://exa.ai/docs/contents/quickstart) | Get the text of web pages and PDF data sheets, to compare parts | 6.7 |
+| [Monitors](https://exa.ai/docs/monitors/url-monitors) | Notice when a page that we cite changes, for example a new version of VDA 5050 | 1.10, 2.1, 9.5 |
+| [Snapshot](https://exa.ai/docs/search/snapshot) | See what a cited page said on an earlier date | 1.10 |
+| [MCP server](https://exa.ai/docs/get-started/exa-mcp) | Search from an AI coding tool, for contributors who want to | All |
+
+This is a plan; no tool in the repository uses Exa yet. It stays optional: you need no account to contribute, and the robot and fleet software will never depend on it. A search result is not a source until a person has read the page. The reasons and limits are in [ADR-018](docs/architecture/ARCHITECTURE_DECISION_RECORDS.md#adr-018--exa-for-finding-and-watching-sources).
+
 ## Always welcome
 
 Bug fixes, tests (the coverage floor is 65 % and the target 75 %), reports of wrong documentation, and measurements that state the command, machine and commit.
