@@ -298,7 +298,7 @@ class EnergyManagementUnitTests(unittest.TestCase):
         self.assertIsNone(urgent.recommended_station_id)
         self.assertIn("no reachable charging station", urgent.reason)
 
-        # Reserve-aware reachability: 21% return leaves 1% < 8% reserve, so near_busy wins.
+        # Reserve-aware reachability: 21% return leaves 1% < 8% reserve, so near_busy wins even with queue_length=3.
         barely_over_m = 0.21 / max(1e-6, bcfg.energy_per_m_empty)
         near_busy_m = 0.005 / max(1e-6, bcfg.energy_per_m_empty)
         dec_res = eng.evaluate_robot(
@@ -307,13 +307,14 @@ class EnergyManagementUnitTests(unittest.TestCase):
             0.22,
             t=2.0,
             station_candidates=[
-                {"station_id": "near_busy", "distance_m": near_busy_m, "is_free": False, "queue_length": 1},
+                {"station_id": "near_busy", "distance_m": near_busy_m, "is_free": False, "queue_length": 3},
                 {"station_id": "far_free", "distance_m": barely_over_m, "is_free": True, "queue_length": 0},
             ],
         )
         self.assertEqual(dec_res.recommended_station_id, "near_busy")
 
-        # Distance + wait ranked together when both reachable: 5m busy beats 500m free.
+        # Distance + wait ranked together when both reachable: 5m busy (1 queued) beats 250m free,
+        # while 50m free beats 5m with 10 queued.
         dec_rank = eng.evaluate_robot(
             "r4",
             "pick_1",
@@ -321,17 +322,35 @@ class EnergyManagementUnitTests(unittest.TestCase):
             t=3.0,
             station_candidates=[
                 {"station_id": "close_busy", "distance_m": 5.0, "is_free": False, "queue_length": 1},
-                {"station_id": "very_far_free", "distance_m": 500.0, "is_free": True, "queue_length": 0},
+                {"station_id": "far_free", "distance_m": 250.0, "is_free": True, "queue_length": 0},
             ],
         )
         self.assertEqual(dec_rank.recommended_station_id, "close_busy")
 
-        # No station candidates at all -> urgent with no recommended station.
+        dec_wait = eng.evaluate_robot(
+            "r4b",
+            "pick_1",
+            0.90,
+            t=3.5,
+            station_candidates=[
+                {"station_id": "close_long_queue", "distance_m": 5.0, "is_free": False, "queue_length": 10},
+                {"station_id": "mid_free", "distance_m": 50.0, "is_free": True, "queue_length": 0},
+            ],
+        )
+        self.assertEqual(dec_wait.recommended_station_id, "mid_free")
+
+        # No station candidates at all when low -> urgent with no recommended station.
         no_st = eng.evaluate_robot("r5", "pick_1", 0.30, t=4.0, station_candidates=[])
         self.assertEqual(no_st.action, ChargeAction.CHARGE_URGENT)
         self.assertTrue(no_st.urgent)
         self.assertIsNone(no_st.recommended_station_id)
         self.assertIn("no charging station", no_st.reason)
+
+        # Full robot with no station continues instead of escalating to CHARGE_URGENT.
+        full_no_st = eng.evaluate_robot("r6", "pick_1", 0.95, t=5.0, station_candidates=[])
+        self.assertEqual(full_no_st.action, ChargeAction.CONTINUE)
+        self.assertFalse(full_no_st.urgent)
+        self.assertIsNone(full_no_st.recommended_station_id)
 
 
 if __name__ == "__main__":

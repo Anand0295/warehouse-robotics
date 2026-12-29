@@ -45,6 +45,7 @@ class EnergyPolicyConfig:
     defer_min_soc_margin: float = 0.08
     future_task_horizon_m: float = 40.0
     max_concurrent_charging_ratio: float = 0.60
+    travel_speed_mps: float = 1.5  # estimated travel speed for station ranking
     telemetry_source: TelemetrySource = TelemetrySource.SIMULATED
 
     def __post_init__(self) -> None:
@@ -58,6 +59,8 @@ class EnergyPolicyConfig:
             raise ValueError("defer_max_queue must be >= 0")
         if not 0.0 < self.max_concurrent_charging_ratio <= 1.0:
             raise ValueError("max_concurrent_charging_ratio must be in (0, 1]")
+        if not math.isfinite(self.travel_speed_mps) or self.travel_speed_mps <= 0.0:
+            raise ValueError("travel_speed_mps must be finite and > 0")
 
     def effective_reserve_soc(self, base_reserve: float) -> float:
         """Adjust emergency reserve according to configured policy."""
@@ -231,6 +234,7 @@ class ChargingDecisionEngine:
         best_return_soc = 0.0
         best_queue = 0
         best_free = False
+        per_robot_wait_s = max(0.0, (cfg.charge_resume - cfg.low_threshold) / max(1e-6, charge_rate))
         if candidates:
             def _station_rank_key(c: Mapping[str, Any]) -> tuple[int, float, int, float, str]:
                 dist_m = max(0.0, float(c.get("distance_m", 0.0)))
@@ -238,7 +242,7 @@ class ChargingDecisionEngine:
                 reachable = 0 if (ret_soc + eff_reserve) <= soc else 1
                 queue_len = max(0, int(c.get("queue_length", 0)))
                 busy_slots = queue_len if queue_len > 0 else (0 if c.get("is_free") else 1)
-                est_total_s = (dist_m / 1.5) + (busy_slots * 20.0)
+                est_total_s = (dist_m / pol.travel_speed_mps) + (busy_slots * per_robot_wait_s)
                 return (
                     reachable,
                     est_total_s,
@@ -277,11 +281,13 @@ class ChargingDecisionEngine:
             "fleet_size": fleet_size,
         }
 
+        safe_with_future = soc >= (cfg.low_threshold + future_demand_soc + pol.defer_min_soc_margin)
+        comfortable = soc >= cfg.low_threshold and safe_with_future
         no_reachable_station = best_station_id is None
-        # 1. Critical, no reachable station, or cannot finish active task + reach station + reserve.
+        # 1. Critical, no reachable station when charging is needed, or cannot finish active task + reach station + reserve.
         if (
             soc <= cfg.critical_threshold
-            or no_reachable_station
+            or (no_reachable_station and not comfortable)
             or (has_active_task and soc < (remaining_task_energy_soc + best_return_soc + eff_reserve))
         ):
             if not candidates:
@@ -313,8 +319,7 @@ class ChargingDecisionEngine:
             )
 
         # 2. Avoid unnecessary charging trips when comfortably above low_threshold.
-        safe_with_future = soc >= (cfg.low_threshold + future_demand_soc + pol.defer_min_soc_margin)
-        if soc >= cfg.low_threshold and safe_with_future:
+        if comfortable:
             return self._record(
                 t,
                 ChargingDecision(
