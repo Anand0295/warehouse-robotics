@@ -400,12 +400,73 @@ class UmbmarkTests(unittest.TestCase):
         # end along that axis only. Together neither is determined; alone, one is.
         for angle, kx, a in ((math.pi / 4, 1.02, None), (math.radians(80), None, 1.01)):
             with self.subTest(angle=angle):
-                path = self._drive(
-                    (0.0, angle), (1.0, 0.0), (0.0, -2 * angle), (1.0, 0.0), (0.0, angle)
-                )
+                path = self._zigzag(angle)
                 result = self._calibrate_doc(self._measured([path], kx or 1.0, a or 1.0))
                 self._assert_factor(result, "kx", kx)
                 self._assert_factor(result, "a", a)
+
+    def _zigzag(self, angle: float) -> list[dict]:
+        return self._drive(
+            (0.0, angle), (1.0, 0.0), (0.0, -2 * angle), (1.0, 0.0), (0.0, angle)
+        )
+
+    def test_note_when_the_reported_factor_depends_on_the_dropped_one(self):
+        # (angle, reported factor, dropped factor, run that separates them)
+        cases = (
+            (math.pi / 4, "kx", "a", (0.0, 3.0)),
+            (math.pi / 3, "a", "kx", (2.0, 0.0)),
+        )
+        for angle, kept, dropped, extra in cases:
+            with self.subTest(kept=kept):
+                path = self._zigzag(angle)
+                true = {"kx": 1.01, "a": 1.01}
+                result = self._calibrate_doc(self._measured([path], **true))
+                self.assertIsNone(result[dropped])
+                # The coupling predicts how wrong the reported factor is.
+                shift = result[kept] - true[kept]
+                self.assertGreater(abs(shift), 0.005)
+                self.assertAlmostEqual(result["coupling"] * 0.01, shift, delta=0.0005)
+                notes = umbmark.notes(result)
+                self.assertEqual([n.split()[0] for n in notes], [dropped, kept])
+                self.assertIn(f"only correct if {dropped} is 1.0", notes[1])
+                # With the advised run both factors are found and nothing is noted.
+                result = self._calibrate_doc(
+                    self._measured([path, self._drive(extra)], **true)
+                )
+                self._assert_factor(result, "kx", 1.01)
+                self._assert_factor(result, "a", 1.01)
+                self.assertIsNone(result["coupling"])
+                self.assertEqual(umbmark.notes(result), [])
+
+    def test_no_dependence_note_for_straight_turning_and_square_runs(self):
+        paths = {
+            "straight": [self._drive((2.0, 0.0))],
+            "turning": [self._drive((0.0, 3.0))],
+            "square": [self._square(4.0, 1), self._square(4.0, -1)],
+        }
+        for name, path in paths.items():
+            for a in (0.95, 1.0, 1.03):
+                with self.subTest(name, a=a):
+                    result = self._calibrate_doc(self._measured(path, 1.02, a))
+                    self.assertLess(abs(result["coupling"]), 0.1)
+                    self.assertEqual(len(umbmark.notes(result)), 1)
+
+    def test_no_coupling_when_both_factors_are_dropped(self):
+        result = self._calibrate_doc(self._measured([self._drive((0.3, 0.0))], 1.02, 1.0))
+        self.assertIsNone(result["coupling"])
+
+    def test_coupling_counts_only_what_ky_cannot_absorb(self):
+        # Predicted and actual shift must also agree when ky is fitted.
+        init = {"x": 0.0, "y": 0.0, "theta": 0.0}
+        path = self._zigzag(math.pi / 4)
+        for step in path[20:40]:
+            step["lat"] = 0.02
+        run = {"initial_pose": init, "steps": path,
+               "actual_final": umbmark.integrate(path, init, 1.0, 1.0, 1.002)}
+        result = self._calibrate_doc([run])
+        self.assertTrue(result["ky_observable"])
+        self.assertIsNone(result["a"])
+        self.assertAlmostEqual(result["coupling"] * 0.002, result["kx"] - 1.0, delta=0.0001)
 
     def test_ky_keeps_its_rule_and_reports_its_estimated_error(self):
         path = self._drive((2.0, 0.0), (0.0, 3.0))
