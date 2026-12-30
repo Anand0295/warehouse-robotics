@@ -64,7 +64,20 @@ Orders and fleet
 - A paused robot is no longer assigned new orders by `select_robot()` / `FleetCoordinator.assign_pending()`; orders queue with a retryable `PAUSED` denial until a robot resumes or another free robot is available ([#278](https://github.com/valtoryn/warehouse-robotics/issues/278)).
 - The shift log keeps recording after the event buffer is full. ([#276](https://github.com/valtoryn/warehouse-robotics/pull/276))
 - The simulated clock continues after a restart from a state file. Older state files still load. ([#279](https://github.com/valtoryn/warehouse-robotics/pull/279))
+- The setting `w_priority_bonus` now changes which robot gets an urgent order. Before, it had no effect. (Anand0295, [#538](https://github.com/valtoryn/warehouse-robotics/pull/538))
+- The charging status no longer shows values that were never measured. A charging station no longer has the field `max_capacity`, which had no effect; saved state with the field still loads. (Anand0295, [#540](https://github.com/valtoryn/warehouse-robotics/pull/540))
 - Battery levels and distances that are not finite numbers in range are refused, so a battery level stays between 0 and 1. (DankOMaster, [#290](https://github.com/valtoryn/warehouse-robotics/pull/290))
+
+Fleet modules that the running fleet does not use yet
+
+- **Recovery:** a robot becomes available only when its health, its communication and its position are confirmed. Before, missing answers counted as good. (Anand0295, [#532](https://github.com/valtoryn/warehouse-robotics/pull/532))
+- **Charging decision:** a station out of reach is not recommended, the reserve counts, and driving time and waiting time are compared together. The speed for this is an estimate, `travel_speed_mps`. (Anand0295, [#539](https://github.com/valtoryn/warehouse-robotics/pull/539))
+- **Customer orders:** a cancelled order cannot become fulfilled, and a fulfilled one cannot be cancelled. (Anand0295, [#531](https://github.com/valtoryn/warehouse-robotics/pull/531))
+- **Replenishment:** a recommended task can be assigned ([#536](https://github.com/valtoryn/warehouse-robotics/pull/536)), and a finished task records how much was added and how much did not fit ([#537](https://github.com/valtoryn/warehouse-robotics/pull/537)). (Anand0295)
+- **Self-optimization:** the safety check refuses missing values and values that are not finite numbers. (Anand0295, [#535](https://github.com/valtoryn/warehouse-robotics/pull/535))
+- **Agent messages:** a message is delivered once to each receiver after a lost connection, and not after its time limit. `heal_partition()` needs the current time. (Anand0295, [#534](https://github.com/valtoryn/warehouse-robotics/pull/534))
+- **Coordinator:** the only coordinator becomes primary again when it comes back. (Anand0295, [#533](https://github.com/valtoryn/warehouse-robotics/pull/533))
+- **Log redaction:** secrets inside nested values are hidden, and harmless names that contain "key" stay readable. (Anand0295, [#529](https://github.com/valtoryn/warehouse-robotics/pull/529))
 
 HTTP API and server
 
@@ -93,6 +106,8 @@ Tools
 - The ROS and Gazebo check launchers work from a folder whose name has spaces or shell characters, and do not run such a name as a command. ([#371](https://github.com/valtoryn/warehouse-robotics/pull/371))
 - A facility map with NaN or infinite numbers is refused, by `check_facility.py` and when the map is loaded. A map with the wrong shape gives a readable error; it ended in a traceback before. (Djekia, [#450](https://github.com/valtoryn/warehouse-robotics/pull/450))
 - `umbmark.py` refuses calibration runs without steps, without movement or with values that are not finite numbers, and names the run. Before, it printed factors of 1.0 for them, which looked like a perfect calibration. A plain list of runs works now. (abhinav343, [#467](https://github.com/valtoryn/warehouse-robotics/pull/467))
+- `umbmark.py` prints `null` for the forward or turning factor when the runs do not determine it, and says which run to add. Before, it printed a number that could be far off, also for the usual closed square. New fields show the estimated errors. The limits of 5 mm and 1 % are estimates, and nothing was measured on a robot. (abhinav343, [#545](https://github.com/valtoryn/warehouse-robotics/pull/545))
+- `umbmark.py` prints a note when the factor it reports is only correct if the missing one is 1.0, with the size of the effect. The new output field `coupling` holds the same number. (abhinav343, [#549](https://github.com/valtoryn/warehouse-robotics/pull/549))
 - `check_params.py` uses the path it is given. (Nurik0016, [#234](https://github.com/valtoryn/warehouse-robotics/pull/234))
 - `check_params.py` prints a readable error for broken YAML, a file it cannot read and a directory. All errors go to stderr; schema errors went to stdout before. (Nurik0016, [#381](https://github.com/valtoryn/warehouse-robotics/pull/381))
 - `check_params.py` refuses a file whose `parameters` is missing or not a list, and entries that are not mappings, with or without `jsonschema` installed. (Nurik0016, [#387](https://github.com/valtoryn/warehouse-robotics/pull/387))
@@ -103,6 +118,9 @@ Tools
 
 ### Known gaps
 
+- The Kubernetes and Docker Compose files are for local tests only. The "prod" file starts the simulator and does not apply the rules of its profile ([#522](https://github.com/valtoryn/warehouse-robotics/issues/522)).
+- Fault recovery, charging decisions, order orchestration, replenishment tasks, self-optimization, multi-agent coordination and the logging and metrics classes are not connected to the running fleet, and have open defects ([#527](https://github.com/valtoryn/warehouse-robotics/issues/527)).
+- The hardware layer `hardware_hal.py` is not connected either. Its hardware adapter confirms a move command although nothing is connected; the review in [#541](https://github.com/valtoryn/warehouse-robotics/pull/541) lists this and other defects.
 - A robot that waits at an obstacle and is then paused or sent to maintenance drives on in the simulator when the obstacle is removed ([#472](https://github.com/valtoryn/warehouse-robotics/issues/472)).
 - With a database file, new stock movements overwrite old ones when more than 200 were stored before a restart ([#471](https://github.com/valtoryn/warehouse-robotics/issues/471)).
 - The gateway does not follow the route of a VDA 5050 order. It plans its own way from the first to the last node, and reports an order that returns to its start as completed without driving ([#363](https://github.com/valtoryn/warehouse-robotics/issues/363)).
