@@ -8,6 +8,11 @@ Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRES
 
 - The [roadmap](../ROADMAP.md#research-tools) now says how the project plans to use Exa to find sources and to notice when they change. The decision is proposed in [ADR-018](architecture/ARCHITECTURE_DECISION_RECORDS.md#adr-018--exa-for-finding-and-watching-sources). Three requests were tried by hand; nothing in the repository uses it yet.
 
+## 2026-12-30: contributor changes and reviews
+
+- xxyy2024 limited the time that the C++ drive client waits for a connection ([#551](https://github.com/valtoryn/warehouse-robotics/pull/551)), which fixes audit finding `ROS-08`. In a separate test the old client was still waiting after 25 seconds; the new one stopped after 99 ms with a limit of 100 ms. No drive was used.
+- Anand0295 corrected the metric totals and the circuit breaker ([#530](https://github.com/valtoryn/warehouse-robotics/pull/530)).
+
 ## 2026-12-29: contributor changes and reviews
 
 - h55n made the total distance count every trip ([#485](https://github.com/valtoryn/warehouse-robotics/pull/485)). Before, it held only the last trip of each robot. A separate simulation with 4 robots and 4 seeds showed the same total as the driven distance, within 0.01 m.

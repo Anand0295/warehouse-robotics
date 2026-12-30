@@ -78,6 +78,8 @@ Fleet modules that the running fleet does not use yet
 - **Agent messages:** a message is delivered once to each receiver after a lost connection, and not after its time limit. `heal_partition()` needs the current time. (Anand0295, [#534](https://github.com/valtoryn/warehouse-robotics/pull/534))
 - **Coordinator:** the only coordinator becomes primary again when it comes back. (Anand0295, [#533](https://github.com/valtoryn/warehouse-robotics/pull/533))
 - **Log redaction:** secrets inside nested values are hidden, and harmless names that contain "key" stay readable. (Anand0295, [#529](https://github.com/valtoryn/warehouse-robotics/pull/529))
+- **Metrics and circuit breaker:** the count and the sum of a metric keep growing after old values are dropped, metric names are checked, and the breaker lets only one trial call through after a failure. The running fleet does not use these classes yet. (Anand0295, [#530](https://github.com/valtoryn/warehouse-robotics/pull/530))
+- **C++ drive client:** connecting to a drive daemon that does not answer stops after the configured time. A wrong address or port gives an error with the original text, and `tcp://[::1]:7700` is accepted. An IPv6 address without brackets is refused. The time for the name lookup is not limited. Tested without a real drive. (xxyy2024, [#551](https://github.com/valtoryn/warehouse-robotics/pull/551))
 
 HTTP API and server
 
