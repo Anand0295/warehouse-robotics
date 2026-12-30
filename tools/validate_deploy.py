@@ -55,8 +55,9 @@ def validate_all(repo: Path = REPO) -> dict[str, Any]:
         for doc in docs:
             if doc.get("kind") == "Deployment":
                 dep_spec = doc.get("spec") or {}
-                if dep_spec.get("replicas") != 1:
-                    errors.append(f"K8s Deployment replicas must be 1, got {dep_spec.get('replicas')!r}")
+                replicas = dep_spec.get("replicas")
+                if isinstance(replicas, bool) or not isinstance(replicas, int) or replicas != 1:
+                    errors.append(f"K8s Deployment replicas must be 1, got {replicas!r}")
                 strategy_type = (dep_spec.get("strategy") or {}).get("type")
                 if strategy_type != "Recreate":
                     errors.append(f"K8s Deployment strategy.type must be Recreate, got {strategy_type!r}")

@@ -222,7 +222,10 @@ class TestValidateDeploySingleInstance(unittest.TestCase):
     def test_rejects_hpa_multiple_replicas_and_rolling_update(self):
         import tempfile
         from pathlib import Path
-        import validate_deploy
+        try:
+            from valtoryn_tooling import validate_deploy
+        except ImportError:
+            import validate_deploy
 
         with tempfile.TemporaryDirectory() as td:
             k8s = self._copy_deploy_files(Path(td))
